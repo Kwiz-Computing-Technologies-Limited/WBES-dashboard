@@ -1,6 +1,6 @@
-# Deploying the WBES dashboard (Google Cloud Run)
+# Deploying the WBES dashboard
 
-Live service: **https://wbes-dashboard-156769318979.us-central1.run.app**
+Live service: **https://wbes.kwizresearch.com** (Modal, see below). The Cloud Run service below stopped when Google Cloud billing was switched off; its notes are kept for a return to Cloud Run.
 
 | | |
 |---|---|
