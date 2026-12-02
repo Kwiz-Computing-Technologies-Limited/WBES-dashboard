@@ -3,19 +3,17 @@
 
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, icon, div, h2, h3, h4, p,
-        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent,
-        downloadButton, downloadHandler],
+        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent],
   bslib[card, card_header, card_body, navset_card_tab, nav_panel],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
   leaflet[leafletOutput, renderLeaflet],
   dplyr[filter, arrange, mutate, group_by, summarise],
   stats[setNames, predict, lm],
-  htmlwidgets[saveWidget],
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
 
 # Helper function to create chart container with download button and caption
@@ -26,13 +24,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -534,27 +526,5 @@ server <- function(id, wbes_data, global_filters = NULL) {
         ) |>
         config(displayModeBar = FALSE)
     })
-
-    # ============================================================
-    # Download Handlers
-    # ============================================================
-
-    simple_chart_download <- function(prefix) {
-      downloadHandler(
-        filename = function() {
-          paste0("infrastructure_", prefix, "_", format(Sys.Date(), "%Y%m%d"), ".html")
-        },
-        content = function(file) {
-          saveWidget(plot_ly() |> layout(title = paste("Infrastructure -", prefix)), file, selfcontained = TRUE)
-        }
-      )
-    }
-
-    output$dl_infra_bar_chart <- simple_chart_download("by_country")
-    output$dl_power_source_pie <- simple_chart_download("power_sources")
-    output$dl_outage_productivity <- simple_chart_download("outage_productivity")
-    output$dl_cost_chart <- simple_chart_download("infrastructure_costs")
-    output$dl_infra_heatmap <- simple_chart_download("regional_heatmap")
-
   })
 }

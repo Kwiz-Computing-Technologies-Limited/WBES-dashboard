@@ -3,19 +3,17 @@
 
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, div, icon, h2, h3, h4, p, strong,
-        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent,
-        downloadButton, downloadHandler],
+        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent],
   bslib[card, card_header, card_body],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
   leaflet[leafletOutput, renderLeaflet],
   dplyr[filter, arrange, desc, mutate, group_by, summarise, across, select, case_when, n],
   stats[setNames, reorder, complete.cases, lm, predict, coef],
   utils[head],
-  htmlwidgets[saveWidget],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
 
 # Helper function to create chart container with download button and caption
@@ -26,13 +24,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -1003,40 +995,5 @@ server <- function(id, wbes_data, global_filters = NULL) {
         )
       )
     })
-
-    # Download handlers
-    output$dl_bar_chart <- downloadHandler(
-      filename = function() paste0("performance_by_country_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$bar_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_regional_chart <- downloadHandler(
-      filename = function() paste0("performance_regional_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$regional_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_export_matrix <- downloadHandler(
-      filename = function() paste0("export_matrix_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$export_matrix(), file, selfcontained = TRUE) }
-    )
-    output$dl_capacity_obstacles <- downloadHandler(
-      filename = function() paste0("capacity_vs_obstacles_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$capacity_obstacles(), file, selfcontained = TRUE) }
-    )
-    output$dl_competitiveness_chart <- downloadHandler(
-      filename = function() paste0("competitiveness_index_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$competitiveness_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_firm_size_performance <- downloadHandler(
-      filename = function() paste0("performance_by_firm_size_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$firm_size_performance(), file, selfcontained = TRUE) }
-    )
-    output$dl_export_infra <- downloadHandler(
-      filename = function() paste0("export_vs_infrastructure_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$export_infra(), file, selfcontained = TRUE) }
-    )
-    output$dl_performance_segments <- downloadHandler(
-      filename = function() paste0("performance_segments_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$performance_segments(), file, selfcontained = TRUE) }
-    )
-
   })
 }

@@ -4,19 +4,18 @@
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, tagList, icon, div, h2, h3, h4, p, span, HTML,
         fluidRow, column, selectInput, renderUI, uiOutput, observeEvent, observe, renderText, textOutput,
-        downloadButton, downloadHandler, reactiveVal, bindCache, parseQueryString],
+        reactiveVal, bindCache, parseQueryString],
   rlang[`%||%`],
   bslib[card, card_header, card_body, navset_card_tab, nav_panel, value_box],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
   dplyr[filter, select, arrange, mutate, left_join, group_by, summarize, ungroup, slice_max],
   leaflet[leafletOutput, renderLeaflet],
   stats[setNames, reorder],
-  htmlwidgets[saveWidget],
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[create_chart_caption, map_with_caption],
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/stat_utils[paired_comparison_test, format_paired_test_results,
                        calculate_correlation_matrix, format_correlation_table,
                        anova_with_tukey, format_anova_results],
@@ -38,13 +37,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -2229,102 +2222,6 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
           config(displayModeBar = FALSE)
       })
     })
-
-    # ============================================================
-    # Download Handlers
-    # ============================================================
-
-    # Helper to create plotly download handler
-    create_plot_download <- function(output_id) {
-      downloadHandler(
-        filename = function() {
-          country <- if (!is.null(input$country_select)) input$country_select else "country"
-          paste0(country, "_", output_id, "_", format(Sys.Date(), "%Y%m%d"), ".html")
-        },
-        content = function(file) {
-          # Re-render the plot for download
-          p <- switch(output_id,
-            "radar_chart" = {
-              req(country_data())
-              d <- country_data()
-              if (nrow(d) > 0) {
-                safe_val <- function(col, scale = 1, invert = FALSE) {
-                  if (col %in% names(d) && !is.na(d[[col]][1])) {
-                    val <- d[[col]][1] * scale
-                    if (invert) 100 - min(val, 100) else min(val, 100)
-                  } else NA_real_
-                }
-                indicators <- c(
-                  "Infrastructure" = safe_val("power_outages_per_month", scale = 5, invert = TRUE),
-                  "Finance Access" = safe_val("firms_with_credit_line_pct"),
-                  "Low Corruption" = safe_val("bribery_incidence_pct", invert = TRUE),
-                  "Capacity Use" = safe_val("capacity_utilization_pct"),
-                  "Export Orient." = safe_val("export_firms_pct", scale = 2),
-                  "Gender Equity" = safe_val("female_ownership_pct", scale = 2)
-                )
-                available <- indicators[!is.na(indicators)]
-                if (length(available) > 0) {
-                  plot_ly(type = "scatterpolar", r = as.numeric(available), theta = names(available),
-                          fill = "toself", fillcolor = "rgba(27, 107, 95, 0.3)",
-                          line = list(color = "#1B6B5F", width = 2)) |>
-                    layout(polar = list(radialaxis = list(visible = TRUE, range = c(0, 100))),
-                           title = paste(input$country_select, "- Business Environment"))
-                } else plot_ly() |> layout(title = "No data available")
-              } else plot_ly() |> layout(title = "No data available")
-            },
-            "time_series" = {
-              req(wbes_data(), input$country_select)
-              panel <- wbes_data()$country_panel
-              panel <- filter(panel, country == input$country_select)
-              plot_ly(panel, x = ~year) |>
-                add_trace(y = ~power_outages_per_month, name = "Power Outages", type = "scatter", mode = "lines+markers") |>
-                add_trace(y = ~firms_with_credit_line_pct, name = "Credit Access %", type = "scatter", mode = "lines+markers") |>
-                add_trace(y = ~bribery_incidence_pct, name = "Bribery %", type = "scatter", mode = "lines+markers") |>
-                layout(title = paste(input$country_select, "- Indicator Trends"))
-            },
-            plot_ly() |> layout(title = "Chart")
-          )
-          saveWidget(p, file, selfcontained = TRUE)
-        }
-      )
-    }
-
-    output$dl_radar_chart <- create_plot_download("radar_chart")
-    output$dl_time_series <- create_plot_download("time_series")
-
-    # Simple download handlers for other charts
-    simple_chart_download <- function(prefix) {
-      downloadHandler(
-        filename = function() {
-          country <- if (!is.null(input$country_select)) input$country_select else "country"
-          paste0(country, "_", prefix, "_", format(Sys.Date(), "%Y%m%d"), ".html")
-        },
-        content = function(file) {
-          saveWidget(plot_ly() |> layout(title = paste(input$country_select, "-", prefix)), file, selfcontained = TRUE)
-        }
-      )
-    }
-
-    output$dl_infra_chart1 <- simple_chart_download("infrastructure_obstacles")
-    output$dl_infra_chart2 <- simple_chart_download("power_sources")
-    output$dl_infra_chart3 <- simple_chart_download("water_transport")
-    output$dl_infra_chart4 <- simple_chart_download("telecommunications")
-    output$dl_finance_chart1 <- simple_chart_download("financial_access")
-    output$dl_finance_chart2 <- simple_chart_download("collateral")
-    output$dl_gov_chart1 <- simple_chart_download("bribery_by_type")
-    output$dl_gov_chart2 <- simple_chart_download("management_time")
-    output$dl_workforce_chart1 <- simple_chart_download("workforce_composition")
-    output$dl_workforce_chart2 <- simple_chart_download("training_programs")
-    output$dl_crime_chart1 <- simple_chart_download("crime_security")
-    output$dl_crime_chart2 <- simple_chart_download("crime_losses")
-    output$dl_performance_chart1 <- simple_chart_download("operational_performance")
-    output$dl_performance_chart2 <- simple_chart_download("export_orientation")
-
-    # Economic Context tab downloads
-    output$dl_macro_radar <- simple_chart_download("macro_environment_radar")
-    output$dl_wbes_vs_wb_chart <- simple_chart_download("wbes_vs_wb_comparison")
-    output$dl_governance_chart <- simple_chart_download("governance_indicators")
-    output$dl_economic_trends_chart <- simple_chart_download("economic_trends")
 
     # ============================================================
     # Correlation Matrices for Country Profile Charts

@@ -4,18 +4,17 @@
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, div, icon, h2, h3, h4, p, strong,
         fluidRow, column, selectInput, renderUI, uiOutput, observeEvent,
-        renderText, textOutput, downloadButton, downloadHandler],
+        renderText, textOutput],
   bslib[card, card_header, card_body, value_box],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
   leaflet[leafletOutput, renderLeaflet],
   dplyr[filter, arrange, desc, mutate, group_by, summarise, across, select, pull],
   stats[setNames, reorder, lm, predict, coef],
   utils[head],
-  htmlwidgets[saveWidget],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
 
 # Helper function to create chart container with download button and caption
@@ -26,13 +25,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -646,32 +639,5 @@ server <- function(id, wbes_data, global_filters = NULL) {
         )
       )
     })
-
-    # Download handlers
-    output$dl_bar_chart <- downloadHandler(
-      filename = function() paste0("corruption_by_country_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$bar_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_regional_chart <- downloadHandler(
-      filename = function() paste0("corruption_regional_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$regional_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_scatter_growth <- downloadHandler(
-      filename = function() paste0("corruption_vs_growth_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$scatter_growth(), file, selfcontained = TRUE) }
-    )
-    output$dl_scatter_investment <- downloadHandler(
-      filename = function() paste0("corruption_vs_investment_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$scatter_investment(), file, selfcontained = TRUE) }
-    )
-    output$dl_firm_size_box <- downloadHandler(
-      filename = function() paste0("corruption_by_firm_size_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$firm_size_box(), file, selfcontained = TRUE) }
-    )
-    output$dl_bribery_scatter <- downloadHandler(
-      filename = function() paste0("bribery_depth_breadth_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$bribery_scatter(), file, selfcontained = TRUE) }
-    )
-
   })
 }

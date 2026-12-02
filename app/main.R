@@ -6,7 +6,8 @@ box::use(
   shiny[bootstrapPage, moduleServer, NS, tags, icon, HTML, selectInput, tagList,
         updateSelectInput, updateSelectizeInput, observeEvent, reactive, req, div, fluidRow, column,
         actionButton, selectizeInput, sliderInput, uiOutput, renderUI, reactiveVal,
-        getQueryString, parseQueryString, httpResponse, conditionalPanel],
+        getQueryString, parseQueryString, httpResponse, conditionalPanel, observe,
+        invalidateLater],
   shinyjs[useShinyjs, show, hide, hidden, runjs],
   rlang[`%||%`],
   bslib[
@@ -37,6 +38,7 @@ box::use(
   app/view/mod_about,
   app/view/mod_mobile_ui,
   app/logic/data_artifacts[load_app_data, is_aggregated, withheld_note],
+  app/logic/idle_session[session_expired],
   app/logic/shared_filters[get_filter_choices, apply_common_filters],
   app/logic/custom_regions[get_region_choices, filter_by_region, custom_region_modal_ui,
                            manage_regions_modal_ui, edit_region_modal_ui, custom_regions_storage],
@@ -565,6 +567,9 @@ ui <- function(request) {
     tags$head(
       tags$meta(name = "viewport", content = "width=device-width, initial-scale=1"),
       tags$link(rel = "icon", type = "image/x-icon", href = "static/favicon.ico"),
+      # Chart and map downloads, and pausing an idle page, run in the browser.
+      tags$script(src = "static/js/wbes-downloads.js", defer = NA),
+      tags$script(src = "static/js/wbes-idle.js", defer = NA),
       tags$style(HTML("
         /* Hide containers based on view mode */
         .desktop-view-container { display: block; }
@@ -676,6 +681,20 @@ ui <- function(request) {
   # No per-session ETL, no .dta read, no World Bank API on the startup path.
   wbes_data <- shiny::reactiveVal(APP_DATA)
   wb_prefetched_data <- shiny::reactiveVal(APP_DATA$wb_macro)
+
+  # End the session when its page has been idle or its browser has gone, so the
+  # host can stop the container (app/logic/idle_session.R, static/js/wbes-idle.js).
+  observeEvent(input$wbes_idle_pause, session$close())
+  last_beat <- NULL
+  last_idle_ms <- NULL
+  observeEvent(input$wbes_heartbeat, {
+    last_beat <<- as.numeric(Sys.time())
+    last_idle_ms <<- input$wbes_heartbeat$idle_ms
+  })
+  observe({
+    invalidateLater(30 * 1000)
+    if (session_expired(as.numeric(Sys.time()), last_beat, last_idle_ms)) session$close()
+  })
 
   # Custom regions and sectors storage
   custom_regions <- shiny::reactiveVal(list())

@@ -12,13 +12,13 @@ shiny[moduleServer, NS, reactive, req, tags, icon, div, h2, h3, h4, p,
   dplyr[filter, select, arrange, mutate, desc, group_by, summarise, n, across, any_of],
   leaflet[leafletOutput, renderLeaflet],
   stats[setNames, reorder, complete.cases],
-  htmlwidgets[saveWidget],
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map_3d, get_country_coordinates],
   app/logic/scatter_utils[create_scatter_with_trend],
-  app/logic/chart_utils[create_chart_caption, map_with_caption, generate_chart_id],
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption,
+                        generate_chart_id],
   app/logic/stat_utils[anova_with_tukey, format_anova_results,
                        calculate_correlation_matrix, format_correlation_table]
 )
@@ -31,13 +31,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -1915,19 +1909,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # DOWNLOAD HANDLERS
     # ============================================
 
-    # Helper to create plotly download handler
-    create_plot_download <- function(plot_output_func, prefix) {
-      downloadHandler(
-        filename = function() {
-          paste0(prefix, "_", format(Sys.Date(), "%Y%m%d"), ".html")
-        },
-        content = function(file) {
-          p <- plot_output_func()
-          saveWidget(p, file, selfcontained = TRUE)
-        }
-      )
-    }
-
     # Helper to create CSV download handler
     create_csv_download <- function(data_func, prefix) {
       downloadHandler(
@@ -1941,25 +1922,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
     }
 
     # Overview downloads
-    output$dl_overview_heatmap <- create_plot_download(
-      function() {
-        req(comparison_data())
-        data <- comparison_data()
-        key_indicators <- c("power_outages_per_month", "firms_with_credit_line_pct",
-                            "bribery_incidence_pct", "female_ownership_pct",
-                            "capacity_utilization_pct", "crime_obstacle_pct")
-        indicator_labels <- c("Power Outages", "Credit Access", "Bribery",
-                              "Female Ownership", "Capacity Util", "Crime Obstacle")
-        available <- intersect(key_indicators, names(data))
-        regions <- unique(data$region)
-        z_matrix <- sapply(available, function(ind) {
-          sapply(regions, function(r) mean(data[data$region == r, ind, drop = TRUE], na.rm = TRUE))
-        })
-        plot_ly(x = indicator_labels[key_indicators %in% available], y = regions, z = z_matrix,
-                type = "heatmap", colorscale = list(c(0, "#1B6B5F"), c(0.5, "#F4A460"), c(1, "#dc3545")))
-      },
-      "regional_overview_heatmap"
-    )
 
     output$dl_overview_table <- create_csv_download(
       function() {
@@ -1971,201 +1933,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
         select(data, any_of(key_cols))
       },
       "regional_overview_data"
-    )
-
-    # Domain chart downloads - Infrastructure
-    output$dl_infra_comparison <- create_plot_download(
-      function() { req(comparison_data()); create_domain_chart(comparison_data(), "infrastructure", input$chart_type) },
-      "regional_infrastructure_comparison"
-    )
-    output$dl_infra_radar <- create_plot_download(
-      function() { req(comparison_data()); create_faceted_radar(comparison_data(), unname(DOMAINS$infrastructure$indicators), names(DOMAINS$infrastructure$indicators), "Infrastructure") },
-      "regional_infrastructure_radar"
-    )
-
-    # Finance downloads
-    output$dl_finance_comparison <- create_plot_download(
-      function() { req(comparison_data()); create_domain_chart(comparison_data(), "finance", input$chart_type) },
-      "regional_finance_comparison"
-    )
-    output$dl_finance_radar <- create_plot_download(
-      function() { req(comparison_data()); create_faceted_radar(comparison_data(), unname(DOMAINS$finance$indicators), names(DOMAINS$finance$indicators), "Finance") },
-      "regional_finance_radar"
-    )
-
-    # Governance downloads
-    output$dl_governance_comparison <- create_plot_download(
-      function() { req(comparison_data()); create_domain_chart(comparison_data(), "governance", input$chart_type) },
-      "regional_governance_comparison"
-    )
-    output$dl_governance_radar <- create_plot_download(
-      function() { req(comparison_data()); create_faceted_radar(comparison_data(), unname(DOMAINS$governance$indicators), names(DOMAINS$governance$indicators), "Governance") },
-      "regional_governance_radar"
-    )
-
-    # Workforce downloads
-    output$dl_workforce_comparison <- create_plot_download(
-      function() { req(comparison_data()); create_domain_chart(comparison_data(), "workforce", input$chart_type) },
-      "regional_workforce_comparison"
-    )
-    output$dl_workforce_radar <- create_plot_download(
-      function() { req(comparison_data()); create_faceted_radar(comparison_data(), unname(DOMAINS$workforce$indicators), names(DOMAINS$workforce$indicators), "Workforce") },
-      "regional_workforce_radar"
-    )
-
-    # Performance downloads
-    output$dl_performance_comparison <- create_plot_download(
-      function() { req(comparison_data()); create_domain_chart(comparison_data(), "performance", input$chart_type) },
-      "regional_performance_comparison"
-    )
-    output$dl_performance_radar <- create_plot_download(
-      function() { req(comparison_data()); create_faceted_radar(comparison_data(), unname(DOMAINS$performance$indicators), names(DOMAINS$performance$indicators), "Performance") },
-      "regional_performance_radar"
-    )
-
-    # Crime downloads
-    output$dl_crime_comparison <- create_plot_download(
-      function() { req(comparison_data()); create_domain_chart(comparison_data(), "crime", input$chart_type) },
-      "regional_crime_comparison"
-    )
-    output$dl_crime_radar <- create_plot_download(
-      function() { req(comparison_data()); create_faceted_radar(comparison_data(), unname(DOMAINS$crime$indicators), names(DOMAINS$crime$indicators), "Crime") },
-      "regional_crime_radar"
-    )
-
-    # Additional analysis chart downloads
-    output$dl_infra_outage_impact <- downloadHandler(
-      filename = function() paste0("infra_outage_impact_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$infra_outage_impact(), file, selfcontained = TRUE) }
-    )
-    output$dl_infra_generator_correlation <- downloadHandler(
-      filename = function() paste0("infra_generator_correlation_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$infra_generator_correlation(), file, selfcontained = TRUE) }
-    )
-    output$dl_finance_access_gap <- downloadHandler(
-      filename = function() paste0("finance_access_gap_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$finance_access_gap(), file, selfcontained = TRUE) }
-    )
-    output$dl_finance_collateral_burden <- downloadHandler(
-      filename = function() paste0("finance_collateral_burden_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$finance_collateral_burden(), file, selfcontained = TRUE) }
-    )
-    output$dl_governance_bribery_vs_corruption <- downloadHandler(
-      filename = function() paste0("governance_bribery_vs_corruption_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$governance_bribery_vs_corruption(), file, selfcontained = TRUE) }
-    )
-    output$dl_governance_regulatory_burden <- downloadHandler(
-      filename = function() paste0("governance_regulatory_burden_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$governance_regulatory_burden(), file, selfcontained = TRUE) }
-    )
-    output$dl_workforce_gender_gap <- downloadHandler(
-      filename = function() paste0("workforce_gender_gap_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$workforce_gender_gap(), file, selfcontained = TRUE) }
-    )
-    output$dl_workforce_obstacle_correlation <- downloadHandler(
-      filename = function() paste0("workforce_obstacle_correlation_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$workforce_obstacle_correlation(), file, selfcontained = TRUE) }
-    )
-    output$dl_performance_capacity_vs_exports <- downloadHandler(
-      filename = function() paste0("performance_capacity_vs_exports_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$performance_capacity_vs_exports(), file, selfcontained = TRUE) }
-    )
-    output$dl_performance_growth_distribution <- downloadHandler(
-      filename = function() paste0("performance_growth_distribution_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$performance_growth_distribution(), file, selfcontained = TRUE) }
-    )
-    output$dl_crime_vs_security_cost <- downloadHandler(
-      filename = function() paste0("crime_vs_security_cost_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$crime_vs_security_cost(), file, selfcontained = TRUE) }
-    )
-    output$dl_crime_impact_performance <- downloadHandler(
-      filename = function() paste0("crime_impact_performance_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$crime_impact_performance(), file, selfcontained = TRUE) }
-    )
-
-    # Map downloads
-    output$dl_infra_map <- downloadHandler(
-      filename = function() { paste0("infrastructure_map_regional_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$infra_indicator,
-          group_col = input$region_grouping,
-          title = "Infrastructure Indicators by Region"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_finance_map <- downloadHandler(
-      filename = function() { paste0("finance_map_regional_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$finance_indicator,
-          group_col = input$region_grouping,
-          title = "Finance Indicators by Region"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_governance_map <- downloadHandler(
-      filename = function() { paste0("governance_map_regional_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$governance_indicator,
-          group_col = input$region_grouping,
-          title = "Governance Indicators by Region"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_workforce_map <- downloadHandler(
-      filename = function() { paste0("workforce_map_regional_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$workforce_indicator,
-          group_col = input$region_grouping,
-          title = "Workforce Indicators by Region"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_performance_map <- downloadHandler(
-      filename = function() { paste0("performance_map_regional_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$performance_indicator,
-          group_col = input$region_grouping,
-          title = "Performance Indicators by Region"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_crime_map <- downloadHandler(
-      filename = function() { paste0("crime_map_regional_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$crime_indicator,
-          group_col = input$region_grouping,
-          title = "Crime Indicators by Region"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
     )
 
     # ============================================================

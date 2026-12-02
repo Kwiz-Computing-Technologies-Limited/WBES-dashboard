@@ -5,7 +5,7 @@ box::use(
  shiny[moduleServer, NS, reactive, reactiveVal, req, tags, HTML, icon, div, h2, h3, h4, p, span, br,
         fluidRow, column, selectInput, sliderInput, actionButton, observeEvent, renderUI, uiOutput,
         showModal, removeModal, textInput, selectizeInput, modalDialog, modalButton, updateSelectInput,
-        downloadButton, downloadHandler, renderTable, tableOutput, invalidateLater, isolate, observe],
+        renderTable, tableOutput, invalidateLater, isolate, observe],
  shinyjs[useShinyjs, show, hide, runjs],
  bslib[card, card_header, card_body, value_box, layout_columns],
  plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
@@ -15,12 +15,11 @@ box::use(
  stats[setNames, na.omit, density, median, sd, dnorm, dlnorm, dgamma, dexp, dbeta,
        pnorm, plnorm, pgamma, pexp, pbeta, ks.test, shapiro.test, var],
  scales[rescale],
- htmlwidgets[saveWidget],
  utils[write.csv],
  MASS[fitdistr],
  app/logic/shared_filters[apply_common_filters],
  app/logic/custom_regions[filter_by_region],
- app/logic/chart_utils[create_chart_caption, map_with_caption]
+ app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
 
 # Helper function to create chart container with download button and caption
@@ -31,13 +30,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -1338,29 +1331,5 @@ server <- function(id, wbes_data, global_filters = NULL, root_session = NULL) {
      req(filtered_data(), input$density_var_2)
      fit_distributions(filtered_data(), input$density_var_2)
    })
-
-   # ============================================================
-   # Download Handlers
-   # ============================================================
-
-   # Simple download handler for charts
-   simple_chart_download <- function(prefix) {
-     downloadHandler(
-       filename = function() {
-         paste0("overview_", prefix, "_", format(Sys.Date(), "%Y%m%d"), ".html")
-       },
-       content = function(file) {
-         saveWidget(plot_ly() |> layout(title = paste("Overview -", prefix)), file, selfcontained = TRUE)
-       }
-     )
-   }
-
-   output$dl_obstacles_chart <- simple_chart_download("business_obstacles")
-   output$dl_regional_comparison <- simple_chart_download("regional_comparison")
-   output$dl_infrastructure_gauge <- simple_chart_download("infrastructure_index")
-   output$dl_finance_gauge <- simple_chart_download("finance_index")
-   output$dl_density_plot_1 <- simple_chart_download("density_plot_1")
-   output$dl_density_plot_2 <- simple_chart_download("density_plot_2")
-
  })
 }
