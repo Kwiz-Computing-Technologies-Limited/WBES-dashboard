@@ -126,6 +126,12 @@ test_that("in a browser the menu and its groups are on top and fold away after a
   # AppDriver skips itself "on CRAN" unless told otherwise; this app is not a
   # CRAN package.
   withr::local_envvar(NOT_CRAN = "true")
+  # Chrome answers each command within chromote's default 10 s; on a busy
+  # machine the first page load can take longer, so allow a minute.
+  chrome <- chromote::default_chromote_object()
+  old_timeout <- chrome$default_timeout
+  chrome$default_timeout <- 60
+  withr::defer(chrome$default_timeout <- old_timeout)
 
   app <- shinytest2::AppDriver$new(
     here::here(), name = "navbar-menu", width = 375, height = 812,

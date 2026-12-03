@@ -13,13 +13,92 @@
 #    table is therefore rebuilt from the published cells alone
 #    (public_table()), so subtracting cells from it recovers nothing new.
 #
-# Cells come from scripts/build_public_cells.R: `<col>` is the mean over the
-# firms that answered and `<col>__n` how many did.
+# Cells come from scripts/build_public_cells.R: `<col>` is the survey-weighted
+# mean over the firms that answered, `<col>__n` how many did and `<col>__w` the
+# sum of their survey weights, so any coarser mean taken from the cells equals
+# the firm-level weighted mean over the firms they publish.
 
 box::use(
   dplyr[group_by, summarise, across, all_of, inner_join],
-  stats[complete.cases]
+  stats[complete.cases],
+  app/logic/firm_aggregates[firm_weights, regional_table]
 )
+
+# Columns that identify a cell (as well as `pooled`, the disclosure stage)
+#' @export
+CELL_KEYS <- c("country", "country_code", "year", "region", "income",
+               "sector", "firm_size", "female_ownership")
+
+# Attributes withheld, stage by stage, from cells smaller than MIN_CELL
+WITHHOLD_STAGES <- list(
+  character(0),                                  # full detail
+  "sector",                                      # sector withheld
+  c("sector", "firm_size"),                      # + size withheld
+  c("sector", "firm_size", "female_ownership")   # + ownership withheld
+)
+
+# One string per row identifying its cell, NA keys included
+cell_key <- function(rows, keys) {
+  do.call(paste, c(lapply(rows[keys], function(v) ifelse(is.na(v), "\u0001", as.character(v))),
+                   sep = "\r"))
+}
+
+#' Pool small cells in stages, withholding the finest attribute first
+#'
+#' Firms in a cell of fewer than `min_cell` firms have their sector blanked
+#' and are pooled again; if still too few, their size too; then their
+#' ownership. Firms still in too small a cell are dropped.
+#'
+#' @param firms Firm rows with the CELL_KEYS columns
+#' @param min_cell Smallest cell that may be published
+#' @return list(kept = firm rows with `pooled` (0 to 3, the stage), dropped)
+#' @export
+pool_firms <- function(firms, min_cell) {
+  kept <- list()
+  rest <- firms
+  for (i in seq_along(WITHHOLD_STAGES)) {
+    for (col in WITHHOLD_STAGES[[i]]) rest[[col]] <- rest[[col]][rep(NA_integer_, nrow(rest))]
+    key <- cell_key(rest, CELL_KEYS)
+    size <- as.integer(table(key)[key])
+    ok <- size >= min_cell
+    stage <- rest[ok, , drop = FALSE]
+    stage$pooled <- rep(i - 1L, nrow(stage))
+    kept[[i]] <- stage
+    rest <- rest[!ok, , drop = FALSE]
+  }
+  list(kept = do.call(rbind, kept), dropped = rest)
+}
+
+#' Collapse firm rows into cells of survey-weighted means
+#'
+#' @param firms Firm rows with the CELL_KEYS columns, `pooled` and
+#'   `sample_weight`
+#' @param indicators Indicator columns
+#' @return One row per cell: the keys, `pooled`, `n_firms`, and for each
+#'   indicator `<col>` (weighted mean over the firms that answered), `<col>__n`
+#'   (how many answered) and `<col>__w` (the sum of their weights)
+#' @export
+collapse_cells <- function(firms, indicators) {
+  keys <- c(CELL_KEYS, "pooled")
+  key <- cell_key(firms, keys)
+  groups <- unique(key)
+  g <- factor(key, levels = groups)
+  out <- as.data.frame(firms[match(groups, key), keys, drop = FALSE])
+  out$n_firms <- as.integer(tabulate(g, nbins = length(groups)))
+  w <- firm_weights(firms)
+  for (col in indicators) {
+    x <- suppressWarnings(as.numeric(firms[[col]]))
+    ok <- !is.na(x) & w > 0
+    num <- rowsum(ifelse(ok, x * w, 0), g, reorder = TRUE)[, 1]
+    den <- rowsum(ifelse(ok, w, 0), g, reorder = TRUE)[, 1]
+    n <- rowsum(as.integer(ok), g, reorder = TRUE)[, 1]
+    out[[col]] <- ifelse(den > 0, num / den, NA_real_)
+    out[[paste0(col, "__n")]] <- as.integer(n)
+    out[[paste0(col, "__w")]] <- as.numeric(den)
+  }
+  rownames(out) <- NULL
+  out
+}
 
 #' Indicator columns of a cell table (those with a `<col>__n` count)
 #' @param cells Cell table
@@ -41,15 +120,18 @@ suppress_small_items <- function(cells, min_cell) {
     small <- !is.na(n) & n > 0 & n < min_cell
     cells[[col]][small] <- NA_real_
     cells[[paste0(col, "__n")]][small] <- 0L
+    if (paste0(col, "__w") %in% names(cells)) cells[[paste0(col, "__w")]][small] <- 0
   }
   cells
 }
 
 #' Aggregate cells to a grouping, as the firm-level tables would be
 #'
-#' Means are weighted by respondents, so they equal the firm-level mean over
-#' the firms the cells publish. Rows whose key is withheld (NA) are left out,
-#' exactly as the firm-level filters leave out firms with that value missing.
+#' Means are weighted by the respondents' survey weights (`<col>__w`; by
+#' respondent counts for cells without them), so they equal the firm-level
+#' weighted mean over the firms the cells publish. Rows whose key is withheld
+#' (NA) are left out, exactly as the firm-level filters leave out firms with
+#' that value missing.
 #'
 #' @param cells Cell table (after suppress_small_items())
 #' @param keys Grouping columns
@@ -61,18 +143,21 @@ aggregate_cells <- function(cells, keys) {
   sums <- cells
   for (col in inds) {
     n <- cells[[paste0(col, "__n")]]
-    sums[[col]] <- ifelse(n > 0, cells[[col]] * n, 0)
+    w <- if (paste0(col, "__w") %in% names(cells)) cells[[paste0(col, "__w")]] else n
+    w[is.na(w) | n == 0] <- 0
+    sums[[paste0(col, "__w")]] <- w
+    sums[[col]] <- ifelse(w > 0, cells[[col]] * w, 0)
   }
   out <- sums |>
     group_by(across(all_of(keys))) |>
     summarise(
       sample_size = sum(n_firms),
-      across(all_of(c(inds, paste0(inds, "__n"))), sum),
+      across(all_of(c(inds, paste0(inds, "__w"))), sum),
       .groups = "drop"
     )
   for (col in inds) {
-    n <- out[[paste0(col, "__n")]]
-    out[[col]] <- ifelse(n > 0, out[[col]] / n, NA_real_)
+    w <- out[[paste0(col, "__w")]]
+    out[[col]] <- ifelse(w > 0, out[[col]] / w, NA_real_)
   }
   out[, c(keys, "sample_size", inds)]
 }
@@ -96,4 +181,44 @@ public_table <- function(template, cells, keys) {
   kept <- template[, setdiff(names(template), replaced), drop = FALSE]
   out <- inner_join(kept, agg[, c(keys, replaced)], by = keys)
   out[, names(template)]
+}
+
+#' The cells of each country's latest survey
+#' @param cells Cell table
+#' @return The cells whose year is their country's most recent survey year
+#' @export
+latest_cells <- function(cells) {
+  last <- tapply(cells$year, cells$country, max, na.rm = TRUE)
+  cells[!is.na(cells$year) & cells$year == last[cells$country], , drop = FALSE]
+}
+
+# The published tables, the cells each is built from, and its grouping (see
+# firm_aggregates$build_country_tables(), which builds them from firms).
+PUBLIC_TABLES <- list(
+  latest = list(keys = c("country", "country_code"), latest = TRUE),
+  country_panel = list(keys = c("country", "year"), latest = FALSE),
+  country_sector = list(keys = c("country", "country_code", "sector"), latest = TRUE),
+  country_size = list(keys = c("country", "country_code", "firm_size"), latest = TRUE),
+  country_region = list(keys = c("country", "country_code", "region"), latest = TRUE)
+)
+
+#' Every table published with the cells, rebuilt from the cells alone
+#'
+#' Each country at its latest survey (the panel keeps every year), survey-
+#' weighted, as the firm-level tables are; regions are the plain mean of their
+#' countries, as there.
+#'
+#' @param cells Cell table (after suppress_small_items())
+#' @param templates The firm-level tables (data/processed), by name
+#' @return Named list of public tables
+#' @export
+build_public_tables <- function(cells, templates) {
+  out <- list()
+  for (name in names(PUBLIC_TABLES)) {
+    spec <- PUBLIC_TABLES[[name]]
+    source <- if (spec$latest) latest_cells(cells) else cells
+    out[[name]] <- public_table(templates[[name]], source, spec$keys)
+  }
+  out$regional <- regional_table(out$latest, cell_indicators(cells))
+  out
 }

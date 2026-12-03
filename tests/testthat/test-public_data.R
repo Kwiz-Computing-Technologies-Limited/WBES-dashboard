@@ -41,6 +41,16 @@ test_that("aggregates are respondent-weighted means over the published cells", {
   expect_equal(agg$exports, (30 * 5 + 40 * 5) / 10)   # the blanked value is out
 })
 
+test_that("cells with survey weight sums give survey-weighted aggregates", {
+  w <- cells()
+  w$credit__w <- c(60, 10, 30)          # sums of the respondents' survey weights
+  w$exports__w <- c(5, 20, 40)
+  agg <- aggregate_cells(suppress_small_items(w, 5), c("country", "year"))
+  expect_equal(agg$credit, (50 * 60 + 20 * 10 + 80 * 30) / 100)
+  expect_equal(agg$exports, (30 * 20 + 40 * 40) / 60)   # the blanked cell is out
+  expect_equal(suppress_small_items(w, 5)$exports__w[1], 0)
+})
+
 test_that("a withheld key is left out of that breakdown, as in the app's filters", {
   agg <- aggregate_cells(cells(), c("country", "sector"))
   expect_equal(sort(agg$sector), c("Food", "Retail"))

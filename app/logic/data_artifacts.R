@@ -40,11 +40,14 @@ DATA_MODE_ENV <- "WBES_DATA_MODE"
 
 #' Expand aggregated cells back into one row per firm
 #'
-#' Cells come from scripts/build_public_cells.R: `<col>` is the mean over the
-#' firms that answered and `<col>__n` how many did. Each cell becomes n_firms
-#' rows in which the first `<col>__n` hold the mean and the rest are NA, so
-#' unweighted means at cell granularity or coarser reproduce the firm-level
-#' means exactly. Firm-level spread is not recoverable from this table.
+#' Cells come from scripts/build_public_cells.R: `<col>` is the survey-weighted
+#' mean over the firms that answered, `<col>__n` how many did and `<col>__w`
+#' the sum of their survey weights. Each cell becomes n_firms rows in which the
+#' first `<col>__n` hold the mean and the rest are NA, and `<col>__w` gives each
+#' of those rows an equal share of the cell's weight for that indicator. So the
+#' weighted means firm_aggregates$group_means() takes at cell granularity or
+#' coarser reproduce the firm-level weighted means exactly. Firm-level spread is
+#' not recoverable from this table.
 #'
 #' Every row keeps its cell's `cell_id`. That column is what marks the rows as
 #' stand-ins rather than firms: it survives filtering and disappears as soon as
@@ -62,7 +65,13 @@ expand_cells <- function(cells) {
   out <- cells[row_cell, setdiff(names(cells), c(count_cols, "n_firms")), drop = FALSE]
   for (cc in count_cols) {
     col <- sub("__n$", "", cc)
-    out[[col]][pos > cells[[cc]][row_cell]] <- NA
+    answered <- pos <= cells[[cc]][row_cell]
+    out[[col]][!answered] <- NA
+    wc <- paste0(col, "__w")
+    if (wc %in% names(cells)) {
+      share <- cells[[wc]][row_cell] / cells[[cc]][row_cell]
+      out[[wc]] <- ifelse(answered, share, NA_real_)
+    }
   }
   rownames(out) <- NULL
   out
