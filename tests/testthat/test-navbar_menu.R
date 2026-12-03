@@ -70,6 +70,35 @@ test_that("the shipped app.min.css carries the same navbar rules as main.scss", 
   for (rule in navbar_rules) expect_true(grepl(rule, shipped, fixed = TRUE), info = rule)
 })
 
+# At every width the groups open on a dark panel; Framework7's `.navbar a` rule
+# made their options grey on it (#707070 on #474747).
+group_link_rules <- c(
+  paste0(nav, ".dropdown-menu>li>a{color:#fff}"),
+  paste0(nav, ".dropdown-menu>li>a:hover,", nav, ".dropdown-menu>li>a:focus{color:#fff;")
+)
+
+test_that("a group's options are white on their dark panel at every width", {
+  css <- compiled_main()
+  shipped <- squash(paste(readLines(here::here("app/static/css/app.min.css"), warn = FALSE),
+                          collapse = "\n"))
+  for (rule in group_link_rules) {
+    expect_true(grepl(rule, css, fixed = TRUE), info = rule)
+    expect_true(grepl(rule, shipped, fixed = TRUE), info = rule)
+    # outside the narrow-screen media query
+    outside <- gsub("@media\\(max-width:991\\.98px\\)\\{.*?\\}\\}", "", css, perl = TRUE)
+    expect_true(grepl(rule, outside, fixed = TRUE), info = rule)
+  }
+})
+
+test_that("the in-page link scroll leaves tab links (the navbar's pages) alone", {
+  not_tabs <- ".not('[data-bs-toggle], [data-toggle], [href=\"#\"]')"
+  src <- paste(readLines(here::here("app/js/index.js")), collapse = "\n")
+  shipped <- paste(readLines(here::here("app/static/js/app.min.js"), warn = FALSE), collapse = "")
+  expect_true(grepl(paste0("$('a[href^=\"#\"]')", not_tabs, ".on('click'"), src, fixed = TRUE))
+  expect_true(grepl(paste0("$('a[href^=\"#\"]')", not_tabs, ".on(\"click\""), shipped,
+                    fixed = TRUE))
+})
+
 test_that("the navbar is a direct child of the desktop view and the menu script is loaded", {
   withr::local_dir(here::here())   # main.R compiles app/styles/main.scss by relative path
   withr::local_options(lifecycle_verbosity = "quiet")
@@ -176,4 +205,11 @@ test_that("in a browser the menu and its groups are on top and fold away after a
   app$run_js(paste0(first_group, ".click()"))
   app$wait_for_js(group_open)
   expect_equal(app$get_js(links_on_top(group_links, in_bar = FALSE)), "ok")
+  # ... its options are white, and choosing one keeps the window at the top
+  # (the in-page link scroll used to send the chosen page to its bottom)
+  expect_equal(app$get_js(paste0("getComputedStyle(", sel(".navbar .dropdown-menu.show a"),
+                                 ").color")), "rgb(255, 255, 255)")
+  app$run_js(paste0(sel(".navbar .dropdown-menu.show a"), ".click()"))
+  Sys.sleep(1.5)   # the old scroll animation ran for 500 ms
+  expect_equal(app$get_js("document.body.scrollTop + document.documentElement.scrollTop"), 0)
 })
