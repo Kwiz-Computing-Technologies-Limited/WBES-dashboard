@@ -3,19 +3,17 @@
 
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, div, icon, h2, h3, h4, p, strong,
-        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent,
-        downloadButton, downloadHandler],
+        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent],
   bslib[card, card_header, card_body],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
   leaflet[leafletOutput, renderLeaflet],
   dplyr[filter, arrange, desc, mutate, group_by, summarise, across, select, case_when, n],
   stats[setNames, reorder, lm, predict, coef],
   utils[head],
-  htmlwidgets[saveWidget],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
 
 # Helper function to create chart container with download button and caption
@@ -26,13 +24,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -696,36 +688,5 @@ server <- function(id, wbes_data, global_filters = NULL) {
         )
       )
     })
-
-    # Download handlers
-    output$dl_bar_chart <- downloadHandler(
-      filename = function() paste0("crime_by_country_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$bar_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_regional_chart <- downloadHandler(
-      filename = function() paste0("crime_regional_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$regional_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_crime_performance <- downloadHandler(
-      filename = function() paste0("crime_vs_performance_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$crime_performance(), file, selfcontained = TRUE) }
-    )
-    output$dl_firm_size_security <- downloadHandler(
-      filename = function() paste0("security_by_firm_size_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$firm_size_security(), file, selfcontained = TRUE) }
-    )
-    output$dl_impact_matrix <- downloadHandler(
-      filename = function() paste0("crime_impact_matrix_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$impact_matrix(), file, selfcontained = TRUE) }
-    )
-    output$dl_crime_corruption <- downloadHandler(
-      filename = function() paste0("crime_vs_corruption_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$crime_corruption(), file, selfcontained = TRUE) }
-    )
-    output$dl_risk_distribution <- downloadHandler(
-      filename = function() paste0("risk_distribution_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$risk_distribution(), file, selfcontained = TRUE) }
-    )
-
   })
 }

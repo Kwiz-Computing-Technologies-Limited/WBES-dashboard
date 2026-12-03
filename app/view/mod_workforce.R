@@ -3,19 +3,17 @@
 
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, div, icon, h2, h3, h4, p, strong,
-        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent,
-        downloadButton, downloadHandler],
+        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent],
   bslib[card, card_header, card_body],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
   leaflet[leafletOutput, renderLeaflet],
   dplyr[filter, arrange, desc, mutate, group_by, summarise, across, select],
   stats[setNames, lm, predict, coef],
   utils[head],
-  htmlwidgets[saveWidget],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
 
 # Helper function to create chart container with download button and caption
@@ -26,13 +24,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -833,40 +825,5 @@ server <- function(id, wbes_data, global_filters = NULL) {
         )
       )
     })
-
-    # Download handlers
-    output$dl_bar_chart <- downloadHandler(
-      filename = function() paste0("workforce_by_country_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$bar_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_gender_overview <- downloadHandler(
-      filename = function() paste0("gender_overview_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$gender_overview(), file, selfcontained = TRUE) }
-    )
-    output$dl_participation_chart <- downloadHandler(
-      filename = function() paste0("female_participation_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$participation_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_scatter_productivity <- downloadHandler(
-      filename = function() paste0("workforce_vs_productivity_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$scatter_productivity(), file, selfcontained = TRUE) }
-    )
-    output$dl_regional_gender <- downloadHandler(
-      filename = function() paste0("regional_gender_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$regional_gender(), file, selfcontained = TRUE) }
-    )
-    output$dl_gender_gap_chart <- downloadHandler(
-      filename = function() paste0("gender_gap_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$gender_gap_chart(), file, selfcontained = TRUE) }
-    )
-    output$dl_firm_size_comparison <- downloadHandler(
-      filename = function() paste0("workforce_by_firm_size_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$firm_size_comparison(), file, selfcontained = TRUE) }
-    )
-    output$dl_skills_correlation <- downloadHandler(
-      filename = function() paste0("skills_gender_correlation_", format(Sys.Date(), "%Y%m%d"), ".html"),
-      content = function(file) { saveWidget(output$skills_correlation(), file, selfcontained = TRUE) }
-    )
-
   })
 }

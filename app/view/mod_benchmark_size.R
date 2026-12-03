@@ -12,13 +12,13 @@ box::use(
   dplyr[filter, select, arrange, mutate, desc, group_by, summarise, n, across, any_of],
   leaflet[leafletOutput, renderLeaflet],
   stats[setNames, reorder, complete.cases],
-  htmlwidgets[saveWidget],
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map_3d, get_country_coordinates],
   app/logic/scatter_utils[create_scatter_with_trend],
-  app/logic/chart_utils[create_chart_caption, map_with_caption, generate_chart_id],
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption,
+                        generate_chart_id],
   app/logic/stat_utils[anova_with_tukey, format_anova_results,
                        calculate_correlation_matrix, format_correlation_table]
 )
@@ -31,13 +31,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -1631,19 +1625,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # Download Handlers
     # ============================================================
 
-    # Helper to create plotly download handler
-    create_plot_download <- function(plot_output_func, prefix) {
-      downloadHandler(
-        filename = function() {
-          paste0(prefix, "_", format(Sys.Date(), "%Y%m%d"), ".html")
-        },
-        content = function(file) {
-          p <- plot_output_func()
-          saveWidget(p, file, selfcontained = TRUE)
-        }
-      )
-    }
-
     # Helper to create CSV download handler
     create_csv_download <- function(data_func, prefix) {
       downloadHandler(
@@ -1657,27 +1638,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
     }
 
     # Overview downloads
-    output$dl_overview_heatmap <- create_plot_download(
-      function() {
-        req(comparison_data())
-        data <- comparison_data()
-        key_indicators <- c("power_outages_per_month", "firms_with_credit_line_pct", "bribery_incidence_pct",
-                            "female_ownership_pct", "capacity_utilization_pct", "crime_obstacle_pct")
-        indicator_labels <- c("Power Outages", "Credit Access", "Bribery", "Female Own", "Capacity", "Crime")
-        available <- intersect(key_indicators, names(data))
-        sizes <- unique(data$firm_size)
-        z_matrix <- sapply(available, function(ind) {
-          sapply(sizes, function(s) {
-            val <- data[data$firm_size == s, ind, drop = TRUE]
-            if (length(val) > 0) mean(val, na.rm = TRUE) else NA
-          })
-        })
-        plot_ly(x = indicator_labels[key_indicators %in% available], y = sizes, z = z_matrix,
-                type = "heatmap", colorscale = list(c(0, "#1B6B5F"), c(0.5, "#F4A460"), c(1, "#dc3545"))) |>
-          layout(title = "Key Indicators by Firm Size")
-      },
-      "size_overview_heatmap"
-    )
 
     output$dl_overview_table <- create_csv_download(
       function() {
@@ -1689,340 +1649,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
         select(data, any_of(key_cols))
       },
       "size_overview_data"
-    )
-
-    # Infrastructure downloads
-    output$dl_infra_comparison <- create_plot_download(
-      function() { create_domain_chart(comparison_data(), "infrastructure", input$chart_type) },
-      "size_infrastructure_comparison"
-    )
-    output$dl_infra_radar <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        indicators <- DOMAINS$infrastructure$indicators
-        available <- intersect(indicators, names(data))
-        indicator_names <- names(DOMAINS$infrastructure$indicators)[DOMAINS$infrastructure$indicators %in% available]
-        if (length(available) > 0) create_radar_chart(data, available, indicator_names)
-        else plot_ly() |> layout(title = "No data available")
-      },
-      "size_infrastructure_radar"
-    )
-
-    # Finance downloads
-    output$dl_finance_comparison <- create_plot_download(
-      function() { create_domain_chart(comparison_data(), "finance", input$chart_type) },
-      "size_finance_comparison"
-    )
-    output$dl_finance_radar <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        indicators <- DOMAINS$finance$indicators
-        available <- intersect(indicators, names(data))
-        indicator_names <- names(DOMAINS$finance$indicators)[DOMAINS$finance$indicators %in% available]
-        if (length(available) > 0) create_radar_chart(data, available, indicator_names)
-        else plot_ly() |> layout(title = "No data available")
-      },
-      "size_finance_radar"
-    )
-
-    # Governance downloads
-    output$dl_governance_comparison <- create_plot_download(
-      function() { create_domain_chart(comparison_data(), "governance", input$chart_type) },
-      "size_governance_comparison"
-    )
-    output$dl_governance_radar <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        indicators <- DOMAINS$governance$indicators
-        available <- intersect(indicators, names(data))
-        indicator_names <- names(DOMAINS$governance$indicators)[DOMAINS$governance$indicators %in% available]
-        if (length(available) > 0) create_radar_chart(data, available, indicator_names)
-        else plot_ly() |> layout(title = "No data available")
-      },
-      "size_governance_radar"
-    )
-
-    # Workforce downloads
-    output$dl_workforce_comparison <- create_plot_download(
-      function() { create_domain_chart(comparison_data(), "workforce", input$chart_type) },
-      "size_workforce_comparison"
-    )
-    output$dl_workforce_radar <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        indicators <- DOMAINS$workforce$indicators
-        available <- intersect(indicators, names(data))
-        indicator_names <- names(DOMAINS$workforce$indicators)[DOMAINS$workforce$indicators %in% available]
-        if (length(available) > 0) create_radar_chart(data, available, indicator_names)
-        else plot_ly() |> layout(title = "No data available")
-      },
-      "size_workforce_radar"
-    )
-
-    # Performance downloads
-    output$dl_performance_comparison <- create_plot_download(
-      function() { create_domain_chart(comparison_data(), "performance", input$chart_type) },
-      "size_performance_comparison"
-    )
-    output$dl_performance_radar <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        indicators <- DOMAINS$performance$indicators
-        available <- intersect(indicators, names(data))
-        indicator_names <- names(DOMAINS$performance$indicators)[DOMAINS$performance$indicators %in% available]
-        if (length(available) > 0) create_radar_chart(data, available, indicator_names)
-        else plot_ly() |> layout(title = "No data available")
-      },
-      "size_performance_radar"
-    )
-
-    # Crime downloads
-    output$dl_crime_comparison <- create_plot_download(
-      function() { create_domain_chart(comparison_data(), "crime", input$chart_type) },
-      "size_crime_comparison"
-    )
-    output$dl_crime_radar <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        indicators <- DOMAINS$crime$indicators
-        available <- intersect(indicators, names(data))
-        indicator_names <- names(DOMAINS$crime$indicators)[DOMAINS$crime$indicators %in% available]
-        if (length(available) > 0) create_radar_chart(data, available, indicator_names)
-        else plot_ly() |> layout(title = "No data available")
-      },
-      "size_crime_radar"
-    )
-
-    # ============================================================
-    # Analysis Chart Downloads
-    # ============================================================
-
-    # Infrastructure analysis downloads
-    output$dl_infra_outage_impact <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~power_outages_per_month, y = ~capacity_utilization_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Outage Impact on Capacity", xaxis = list(title = "Power Outages/Month"),
-                 yaxis = list(title = "Capacity Utilization %"))
-      },
-      "size_infra_outage_impact"
-    )
-    output$dl_infra_generator_correlation <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~power_outages_per_month, y = ~firms_with_generator_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Generator Adoption vs Outages", xaxis = list(title = "Power Outages/Month"),
-                 yaxis = list(title = "Firms with Generator %"))
-      },
-      "size_infra_generator_correlation"
-    )
-
-    # Finance analysis downloads
-    output$dl_finance_access_gap <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~firms_with_credit_line_pct, y = ~loan_rejection_rate_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Credit Access vs Loan Rejection", xaxis = list(title = "Credit Line Access %"),
-                 yaxis = list(title = "Loan Rejection Rate %"))
-      },
-      "size_finance_access_gap"
-    )
-    output$dl_finance_collateral_burden <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~collateral_required_pct, y = ~firms_with_credit_line_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Collateral Burden vs Credit Access", xaxis = list(title = "Collateral Required %"),
-                 yaxis = list(title = "Credit Line Access %"))
-      },
-      "size_finance_collateral_burden"
-    )
-
-    # Governance analysis downloads
-    output$dl_governance_bribery_vs_corruption <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~bribery_incidence_pct, y = ~corruption_obstacle_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Bribery vs Corruption Perception", xaxis = list(title = "Bribery Incidence %"),
-                 yaxis = list(title = "Corruption Obstacle %"))
-      },
-      "size_governance_bribery_corruption"
-    )
-    output$dl_governance_regulatory_burden <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~mgmt_time_regulations_pct, y = ~corruption_obstacle_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Regulatory Burden vs Corruption", xaxis = list(title = "Mgmt Time on Regulations %"),
-                 yaxis = list(title = "Corruption Obstacle %"))
-      },
-      "size_governance_regulatory_burden"
-    )
-
-    # Workforce analysis downloads
-    output$dl_workforce_gender_gap <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~female_ownership_pct, y = ~female_workers_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Gender in Ownership vs Workforce", xaxis = list(title = "Female Ownership %"),
-                 yaxis = list(title = "Female Workers %"))
-      },
-      "size_workforce_gender_gap"
-    )
-    output$dl_workforce_obstacle_correlation <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~workforce_obstacle_pct, y = ~capacity_utilization_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Workforce Obstacle vs Capacity", xaxis = list(title = "Workforce Obstacle %"),
-                 yaxis = list(title = "Capacity Utilization %"))
-      },
-      "size_workforce_obstacle_correlation"
-    )
-
-    # Performance analysis downloads
-    output$dl_performance_capacity_vs_exports <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~capacity_utilization_pct, y = ~export_firms_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Capacity vs Export Propensity", xaxis = list(title = "Capacity Utilization %"),
-                 yaxis = list(title = "Exporting Firms %"))
-      },
-      "size_performance_capacity_exports"
-    )
-    output$dl_performance_growth_distribution <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~firm_size, y = ~annual_sales_growth_pct, color = ~firm_size,
-                type = "bar", textposition = "outside") |>
-          layout(title = "Sales Growth by Firm Size", xaxis = list(title = "Firm Size"),
-                 yaxis = list(title = "Annual Sales Growth %"), showlegend = FALSE)
-      },
-      "size_performance_growth_distribution"
-    )
-
-    # Crime analysis downloads
-    output$dl_crime_vs_security_cost <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~crime_obstacle_pct, y = ~security_costs_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Crime Perception vs Security Investment", xaxis = list(title = "Crime Obstacle %"),
-                 yaxis = list(title = "Security Costs %"))
-      },
-      "size_crime_security_cost"
-    )
-    output$dl_crime_impact_performance <- create_plot_download(
-      function() {
-        data <- comparison_data()
-        plot_ly(data, x = ~crime_obstacle_pct, y = ~capacity_utilization_pct,
-                color = ~firm_size, type = "scatter", mode = "markers",
-                marker = list(size = 12)) |>
-          layout(title = "Crime Impact on Performance", xaxis = list(title = "Crime Obstacle %"),
-                 yaxis = list(title = "Capacity Utilization %"))
-      },
-      "size_crime_impact_performance"
-    )
-
-    # Map downloads
-    output$dl_infra_map <- downloadHandler(
-      filename = function() { paste0("infrastructure_map_size_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$infra_map_indicator,
-          group_col = "firm_size",
-          title = "Infrastructure Indicators by Firm Size"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_finance_map <- downloadHandler(
-      filename = function() { paste0("finance_map_size_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$finance_map_indicator,
-          group_col = "firm_size",
-          title = "Finance Indicators by Firm Size"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_governance_map <- downloadHandler(
-      filename = function() { paste0("governance_map_size_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$governance_map_indicator,
-          group_col = "firm_size",
-          title = "Governance Indicators by Firm Size"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_workforce_map <- downloadHandler(
-      filename = function() { paste0("workforce_map_size_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$workforce_map_indicator,
-          group_col = "firm_size",
-          title = "Workforce Indicators by Firm Size"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_performance_map <- downloadHandler(
-      filename = function() { paste0("performance_map_size_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$performance_map_indicator,
-          group_col = "firm_size",
-          title = "Performance Indicators by Firm Size"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_crime_map <- downloadHandler(
-      filename = function() { paste0("crime_map_size_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map_3d(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = input$crime_map_indicator,
-          group_col = "firm_size",
-          title = "Crime Indicators by Firm Size"
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
     )
 
     # ============================================================

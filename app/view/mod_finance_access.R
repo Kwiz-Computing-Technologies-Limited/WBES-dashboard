@@ -3,8 +3,7 @@
 
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, icon, div, h2, h3, h4, p,
-        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent,
-        downloadButton, downloadHandler],
+        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent],
   bslib[card, card_header, card_body],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
   leaflet[leafletOutput, renderLeaflet],
@@ -12,13 +11,12 @@ box::use(
   tidyr[pivot_wider],
   stats[setNames],
   utils[head],
-  htmlwidgets[saveWidget],
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/data_artifacts[is_aggregated, withheld_note],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
 
 # Helper function to create chart container with download button and caption
@@ -29,13 +27,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -773,28 +765,5 @@ server <- function(id, wbes_data, global_filters = NULL) {
           )
       }
     })
-
-    # ============================================================
-    # Download Handlers
-    # ============================================================
-
-    simple_chart_download <- function(prefix) {
-      downloadHandler(
-        filename = function() {
-          paste0("finance_", prefix, "_", format(Sys.Date(), "%Y%m%d"), ".html")
-        },
-        content = function(file) {
-          saveWidget(plot_ly() |> layout(title = paste("Finance -", prefix)), file, selfcontained = TRUE)
-        }
-      )
-    }
-
-    output$dl_finance_by_region <- simple_chart_download("by_region")
-    output$dl_no_apply_reasons <- simple_chart_download("no_apply_reasons")
-    output$dl_sme_finance_gap <- simple_chart_download("sme_finance_gap")
-    output$dl_gender_gap <- simple_chart_download("gender_gap")
-    output$dl_collateral_chart <- simple_chart_download("collateral")
-    output$dl_processing_time <- simple_chart_download("processing_time")
-
   })
 }

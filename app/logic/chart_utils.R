@@ -2,7 +2,7 @@
 # Chart utilities including captions and IDs
 
 box::use(
-  shiny[tags, icon, downloadButton, div]
+  shiny[tags, icon, div]
 )
 
 #' Generate a unique chart ID
@@ -33,6 +33,32 @@ create_chart_caption <- function(chart_name = "chart") {
   )
 }
 
+#' Download button for a chart or map
+#'
+#' The button names the chart or map it belongs to in `data-chart`. The page
+#' script `static/js/wbes-downloads.js` makes the file in the browser from what
+#' is on screen: a PNG image or an interactive HTML file for a chart, an
+#' interactive HTML file for a map. The server is not involved, so a download
+#' costs no server time and needs no download handler.
+#' @param output_id Namespaced id of the plotly or leaflet output
+#' @param what "chart" or "map", used in the tooltip
+#' @return A button tag
+#' @export
+chart_download_button <- function(output_id, what = c("chart", "map")) {
+  what <- match.arg(what)
+  label <- paste("Download", what)
+  tags$button(
+    type = "button",
+    class = "btn btn-sm btn-outline-secondary wbes-chart-download",
+    `data-chart` = output_id,
+    `data-kind` = what,
+    title = label,
+    `aria-label` = label,
+    `aria-haspopup` = if (what == "chart") "menu",
+    icon("download")
+  )
+}
+
 #' Create chart container with download button and caption
 #' @param ns Namespace function
 #' @param output_id Output ID
@@ -48,13 +74,7 @@ chart_with_caption <- function(ns, output_id, height = "400px", title = NULL, ch
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     if (chart_type == "plotly") {
       plotly::plotlyOutput(ns(output_id), height = height)
@@ -79,13 +99,7 @@ map_with_caption <- function(ns, output_id, height = "350px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 1000;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download map as image"
-      )
+      chart_download_button(ns(output_id), what = "map")
     ),
     leaflet::leafletOutput(ns(output_id), height = height),
     create_chart_caption(output_id)

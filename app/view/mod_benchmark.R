@@ -13,17 +13,18 @@ box::use(
   leaflet[leafletOutput, renderLeaflet],
   stats[setNames, reorder, complete.cases],
   # base[droplevels],
-  htmlwidgets[saveWidget],
   utils[write.csv],
   rlang[sym, `%||%`],
   app/logic/shared_filters[apply_common_filters, parse_country_list],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/scatter_utils[create_scatter_with_trend],
-  app/logic/chart_utils[create_chart_caption, map_with_caption, generate_chart_id],
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption,
+                        generate_chart_id],
   app/logic/stat_utils[anova_with_tukey, format_anova_results,
                        calculate_correlation_matrix, format_correlation_table],
   app/logic/data_artifacts[is_aggregated],
+  app/logic/macro_panel[macro_panel_data, macro_test_label],
   app/logic/wb_integration[
     get_wb_country_context,
     get_wb_context_from_cache,
@@ -102,13 +103,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -1710,6 +1705,18 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       wb_results
     })
 
+    # Annual World Bank values per selected country, for the Macro Context tests
+    # (one row per country and year; see app/logic/macro_panel.R). A chosen survey
+    # year ends the window; otherwise the latest year in the cache does.
+    macro_comparison_data <- reactive({
+      req(input$countries_compare)
+      prefetched <- if (!is.null(wb_prefetched_data)) wb_prefetched_data() else NULL
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      year <- suppressWarnings(as.integer(filters$year[1]))
+      end_year <- if (length(filters$year) == 1 && !is.na(year)) year else NULL
+      macro_panel_data(input$countries_compare, prefetched, end_year = end_year)
+    })
+
     # Helper to extract values from WB data list
     extract_wb_values <- function(wb_list, indicator_code) {
       if (is.null(wb_list)) return(NULL)
@@ -2470,104 +2477,9 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
     # ==============================================================================
 
     # Overview downloads
-    output$dl_overview_heatmap <- downloadHandler(
-      filename = function() { paste0("overview_heatmap_", Sys.Date(), ".html") },
-      content = function(file) { htmlwidgets::saveWidget(plotly::as_widget(output$overview_heatmap), file) }
-    )
     output$dl_overview_table <- downloadHandler(
       filename = function() { paste0("overview_table_", Sys.Date(), ".csv") },
       content = function(file) { write.csv(comparison_data(), file, row.names = FALSE) }
-    )
-
-    # Map downloads - using htmlwidgets to save leaflet maps
-    output$dl_infra_map <- downloadHandler(
-      filename = function() { paste0("infrastructure_map_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = "power_outages_per_month",
-          indicator_label = "Power Outages/Month",
-          color_palette = "Reds",
-          reverse_colors = TRUE
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_finance_map <- downloadHandler(
-      filename = function() { paste0("finance_map_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = "firms_with_credit_line_pct",
-          indicator_label = "Credit Access %",
-          color_palette = "Blues",
-          reverse_colors = FALSE
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_governance_map <- downloadHandler(
-      filename = function() { paste0("governance_map_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = "IC.FRM.BRIB.ZS",
-          indicator_label = "Bribery Incidence %",
-          color_palette = "Reds",
-          reverse_colors = TRUE
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_workforce_map <- downloadHandler(
-      filename = function() { paste0("workforce_map_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = "female_ownership_pct",
-          indicator_label = "Female Ownership %",
-          color_palette = "Purples",
-          reverse_colors = FALSE
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_performance_map <- downloadHandler(
-      filename = function() { paste0("performance_map_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = "capacity_utilization_pct",
-          indicator_label = "Capacity Utilization %",
-          color_palette = "Greens",
-          reverse_colors = FALSE
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
-    )
-
-    output$dl_crime_map <- downloadHandler(
-      filename = function() { paste0("crime_map_", Sys.Date(), ".html") },
-      content = function(file) {
-        map <- create_wbes_map(
-          data = comparison_data(),
-          coordinates = get_country_coordinates(wbes_data()),
-          indicator_col = "crime_obstacle_pct",
-          indicator_label = "Crime Obstacle %",
-          color_palette = "Reds",
-          reverse_colors = TRUE
-        )
-        htmlwidgets::saveWidget(map, file)
-      }
     )
 
     # ============================================================
@@ -2834,7 +2746,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       results <- lapply(names(indicators), function(ind) {
         if (!ind %in% names(d)) return(NULL)
-        create_country_stats(d, ind, indicators[[ind]])
+        create_country_stats(d, ind, macro_test_label(d, indicators[[ind]]))
       })
       results <- results[!sapply(results, is.null)]
 
@@ -2864,7 +2776,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       results <- lapply(names(indicators), function(ind) {
         if (!ind %in% names(d)) return(NULL)
-        create_country_stats(d, ind, indicators[[ind]])
+        create_country_stats(d, ind, macro_test_label(d, indicators[[ind]]))
       })
       results <- results[!sapply(results, is.null)]
 
@@ -2895,7 +2807,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       results <- lapply(names(indicators), function(ind) {
         if (!ind %in% names(d)) return(NULL)
-        create_country_stats(d, ind, indicators[[ind]])
+        create_country_stats(d, ind, macro_test_label(d, indicators[[ind]]))
       })
       results <- results[!sapply(results, is.null)]
 
@@ -2936,7 +2848,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       results <- lapply(names(indicators), function(ind) {
         if (!ind %in% names(d)) return(NULL)
-        create_country_stats(d, ind, indicators[[ind]])
+        create_country_stats(d, ind, macro_test_label(d, indicators[[ind]]))
       })
       results <- results[!sapply(results, is.null)]
 
@@ -2967,7 +2879,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       results <- lapply(names(indicators), function(ind) {
         if (!ind %in% names(d)) return(NULL)
-        create_country_stats(d, ind, indicators[[ind]])
+        create_country_stats(d, ind, macro_test_label(d, indicators[[ind]]))
       })
       results <- results[!sapply(results, is.null)]
 

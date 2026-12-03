@@ -3,19 +3,17 @@
 
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, tagList, icon, div, h2, h3, h4, p, span,
-        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent, renderText, textOutput,
-        downloadButton, downloadHandler],
+        fluidRow, column, selectInput, renderUI, uiOutput, observeEvent, renderText, textOutput],
   bslib[card, card_header, card_body, navset_card_tab, nav_panel],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config],
   dplyr[filter, select, arrange, mutate, group_by, summarise, n, desc],
   leaflet[leafletOutput, renderLeaflet],
   stats[setNames],
-  htmlwidgets[saveWidget],
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[create_chart_caption, map_with_caption],
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/stat_utils[calculate_correlation_matrix, format_correlation_table,
                        anova_with_tukey, format_anova_results]
 )
@@ -28,13 +26,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
     div(
       class = "position-absolute",
       style = "top: 5px; right: 10px; z-index: 100;",
-      downloadButton(
-        ns(paste0("dl_", output_id)),
-        label = "",
-        icon = icon("download"),
-        class = "btn-sm btn-outline-secondary",
-        title = "Download chart"
-      )
+      chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
     create_chart_caption(output_id)
@@ -1493,43 +1485,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
           )
       }
     })
-
-    # ============================================================
-    # Download Handlers
-    # ============================================================
-
-    # Simple download handler for charts
-    simple_chart_download <- function(prefix) {
-      downloadHandler(
-        filename = function() {
-          region <- selected_region()
-          region_name <- if (is.null(region) || region == "all") "global" else region
-          paste0("regional_", region_name, "_", prefix, "_", format(Sys.Date(), "%Y%m%d"), ".html")
-        },
-        content = function(file) {
-          region <- selected_region()
-          region_name <- if (is.null(region) || region == "all") "All Regions" else region
-          saveWidget(plot_ly() |> layout(title = paste(region_name, "-", prefix)), file, selfcontained = TRUE)
-        }
-      )
-    }
-
-    output$dl_radar_chart <- simple_chart_download("business_environment")
-    output$dl_infra_chart1 <- simple_chart_download("infrastructure_obstacles")
-    output$dl_infra_chart2 <- simple_chart_download("power_sources")
-    output$dl_infra_chart3 <- simple_chart_download("water_transport")
-    output$dl_infra_chart4 <- simple_chart_download("telecommunications")
-    output$dl_finance_chart1 <- simple_chart_download("financial_access")
-    output$dl_finance_chart2 <- simple_chart_download("collateral")
-    output$dl_gov_chart1 <- simple_chart_download("bribery_by_type")
-    output$dl_gov_chart2 <- simple_chart_download("management_time")
-    output$dl_workforce_chart1 <- simple_chart_download("workforce_composition")
-    output$dl_workforce_chart2 <- simple_chart_download("workforce_quality")
-    output$dl_crime_chart1 <- simple_chart_download("crime_security")
-    output$dl_crime_chart2 <- simple_chart_download("crime_losses")
-    output$dl_performance_chart1 <- simple_chart_download("capacity_utilization")
-    output$dl_performance_chart2 <- simple_chart_download("export_orientation")
-    output$dl_country_dist <- simple_chart_download("country_distribution")
 
     # ============================================================
     # Correlation Matrices for Regional Profile Charts
