@@ -74,6 +74,15 @@ INFRA_HEATMAP_MEASURES <- c(
   transport_obstacle = "Transport a major obstacle (% of firms)"
 )
 
+# Short axis labels for the heatmap columns (the hover text gives the full name)
+INFRA_HEATMAP_SHORT <- c(
+  power_outages_per_month = "Outages a month",
+  avg_outage_duration_hrs = "Outage hours",
+  firms_with_generator_pct = "Generator use %",
+  water_insufficiency_pct = "Water shortages %",
+  transport_obstacle = "Transport obstacle %"
+)
+
 #' Region by measure averages of the countries in view
 #'
 #' @param d Country rows with `region` and the INFRA_HEATMAP_MEASURES columns
@@ -118,23 +127,26 @@ infra_region_heatmap <- function(d) {
     (v - rng[1]) / (rng[2] - rng[1])
   })
   scaled <- matrix(scaled, nrow = nrow(m), dimnames = dimnames(m))
-  labels <- unname(INFRA_HEATMAP_MEASURES[colnames(m)])
+  labels <- unname(INFRA_HEATMAP_SHORT[colnames(m)])
   text <- matrix(ifelse(is.na(m), "no data", formatC(m, format = "f", digits = 1)),
+                 nrow = nrow(m))
+  full <- matrix(rep(unname(INFRA_HEATMAP_MEASURES[colnames(m)]), each = nrow(m)),
                  nrow = nrow(m))
   plot_ly(
     x = labels,
     y = rownames(m),
     z = scaled,
     text = text,
+    customdata = full,
     texttemplate = "%{text}",
     type = "heatmap",
     colorscale = list(c(0, "#2E7D32"), c(0.5, "#F4A460"), c(1, "#dc3545")),
     showscale = FALSE,
-    hovertemplate = "%{y}<br>%{x}: %{text}<extra></extra>"
+    hovertemplate = "%{y}<br>%{customdata}: %{text}<extra></extra>"
   ) |>
     layout(
-      xaxis = list(title = "", tickangle = -20),
-      yaxis = list(title = ""),
+      xaxis = list(title = "", tickangle = -45, automargin = TRUE),
+      yaxis = list(title = "", automargin = TRUE),
       paper_bgcolor = "rgba(0,0,0,0)"
     ) |>
     config(displayModeBar = FALSE)

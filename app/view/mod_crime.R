@@ -404,9 +404,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
                              " countries)"),
               hoverinfo = "text", textposition = "none") |>
         layout(
-          xaxis = list(title = "Crime a Major Obstacle (% of Firms)", ticksuffix = "%"),
-          yaxis = list(title = ""),
-          margin = list(l = 150),
+          xaxis = list(title = "% of Firms", ticksuffix = "%"),
+          yaxis = list(title = "", automargin = TRUE),
           paper_bgcolor = "rgba(0,0,0,0)",
           plot_bgcolor = "rgba(0,0,0,0)"
         ) |>
