@@ -18,7 +18,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -28,7 +29,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -87,7 +88,14 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "corruption_map", height = "400px", title = "Corruption Indicators by Country")
+            map_with_caption(
+              ns, "corruption_map", height = "400px", title = "Corruption Indicators by Country",
+              description = paste(
+                "Each circle is a country in view, sized by the indicator chosen above, so bigger",
+                "circles mean a higher share of firms. The legend gives the color for each value;",
+                "tap or click a circle to see its figure."
+              )
+            )
           )
         )
       )
@@ -100,10 +108,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-bar"), " Corruption by Country"),
           card_body(
-            chart_with_download(ns, "bar_chart", height = "450px", title = "Corruption by Country"),
-            p(
-              class = "text-muted small mt-2",
-              "Horizontal bars show corruption or bribery rates by country; use the sort control to spotlight highest or lowest risk environments."
+            chart_with_download(
+              ns, "bar_chart", height = "450px", title = "Corruption by Country",
+              description = paste(
+                "Each bar is a country's value for the indicator picked above, corruption as a",
+                "major obstacle or bribery incidence (% of firms). Only 20 countries show, the",
+                "highest or lowest per Sort By, colored from green (low) to red (high)."
+              )
             )
           )
         )
@@ -112,10 +123,13 @@ ui <- function(id) {
         card(
           card_header(icon("globe-africa"), " Regional Comparison"),
           card_body(
-            chart_with_download(ns, "regional_chart", height = "450px", title = "Regional Comparison"),
-            p(
-              class = "text-muted small mt-2",
-              "Stacked bars compare corruption pressure across regions, highlighting where governance challenges are concentrated."
+            chart_with_download(
+              ns, "regional_chart", height = "450px", title = "Regional Comparison",
+              description = paste(
+                "Each bar is a region's Governance Severity Index: the average of its countries'",
+                "corruption obstacle and bribery incidence shares (%). Longer bars mean firms",
+                "there face more corruption pressure."
+              )
             )
           )
         )
@@ -129,10 +143,13 @@ ui <- function(id) {
         card(
           card_header(icon("project-diagram"), " Corruption vs. Business Growth"),
           card_body(
-            chart_with_download(ns, "scatter_growth", height = "350px", title = "Corruption vs. Business Growth"),
-            p(
-              class = "text-muted small mt-2",
-              "Each point represents a country; the slope shows how corruption correlates with reported sales growth."
+            chart_with_download(
+              ns, "scatter_growth", height = "350px", title = "Corruption vs. Business Growth",
+              description = paste(
+                "Each dot is a country in view: corruption as a major obstacle (% of firms)",
+                "across, capacity utilization (%) up, redder for more corruption. A dashed trend",
+                "line falling to the right means more corruption goes with less capacity used."
+              )
             )
           )
         )
@@ -141,10 +158,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-line"), " Corruption vs. Investment"),
           card_body(
-            chart_with_download(ns, "scatter_investment", height = "350px", title = "Corruption vs. Investment"),
-            p(
-              class = "text-muted small mt-2",
-              "This scatter links corruption exposure to investment rates, indicating whether governance issues deter capital spending."
+            chart_with_download(
+              ns, "scatter_investment", height = "350px", title = "Corruption vs. Investment",
+              description = paste(
+                "Dots are countries colored by region, with corruption as an obstacle (% of firms)",
+                "across and access to finance as an obstacle (% of firms) up. A dashed trend line",
+                "rising to the right means the two tend to move together."
+              )
             )
           )
         )
@@ -158,10 +178,13 @@ ui <- function(id) {
         card(
           card_header(icon("layer-group"), " Corruption by Firm Size"),
           card_body(
-            chart_with_download(ns, "firm_size_box", height = "350px", title = "Corruption by Firm Size"),
-            p(
-              class = "text-muted small mt-2",
-              "Box plots summarize corruption responses by firm size, showing typical levels and variability."
+            chart_with_download(
+              ns, "firm_size_box", height = "350px", title = "Corruption by Firm Size",
+              description = paste(
+                "Each box gathers the countries in view filed under one firm size and their share",
+                "of firms naming corruption a major obstacle (%). The box holds the middle half of",
+                "countries; the line inside is the median."
+              )
             )
           )
         )
@@ -170,10 +193,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-area"), " Bribery Depth vs. Breadth"),
           card_body(
-            chart_with_download(ns, "bribery_scatter", height = "350px", title = "Bribery Depth vs. Breadth"),
-            p(
-              class = "text-muted small mt-2",
-              "Points plot how widespread bribery requests are (breadth) against their frequency for affected firms (depth)."
+            chart_with_download(
+              ns, "bribery_scatter", height = "350px", title = "Bribery Depth vs. Breadth",
+              description = paste(
+                "Each dot is a country in view, colored by firm size: bribery incidence (% of",
+                "firms) across and corruption as a major obstacle (% of firms) up. A dashed trend",
+                "line rising to the right means the two go together."
+              )
             )
           )
         )

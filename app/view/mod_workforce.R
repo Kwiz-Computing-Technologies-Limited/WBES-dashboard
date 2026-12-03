@@ -17,7 +17,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -27,7 +28,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -69,7 +70,15 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "workforce_map", height = "400px", title = "Workforce & Gender Indicators by Country")
+            map_with_caption(
+              ns, "workforce_map", height = "400px",
+              title = "Workforce & Gender Indicators by Country",
+              description = paste(
+                "Each circle is a country in view, sized by the map indicator picked above, so",
+                "bigger circles mean higher values. The legend gives the color for each value;",
+                "click a circle for its figure."
+              )
+            )
           )
         )
       )
@@ -101,10 +110,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-bar"), " Workforce Indicators by Country"),
           card_body(
-            chart_with_download(ns, "bar_chart", height = "450px", title = "Workforce Indicators by Country"),
-            p(
-              class = "text-muted small mt-2",
-              "Bars compare workforce-related indicators across countries, surfacing where labor challenges or gender gaps are most severe."
+            chart_with_download(
+              ns, "bar_chart", height = "450px", title = "Workforce Indicators by Country",
+              description = paste(
+                "Each bar is one country's value (%) for the indicator picked above, for up to 20",
+                "countries from the top or bottom as set in Sort By. Colors run from teal for",
+                "lower values to coral for higher."
+              )
             )
           )
         )
@@ -113,10 +125,13 @@ ui <- function(id) {
         card(
           card_header(icon("venus-mars"), " Gender Balance Overview"),
           card_body(
-            chart_with_download(ns, "gender_overview", height = "450px", title = "Gender Balance Overview"),
-            p(
-              class = "text-muted small mt-2",
-              "The composition chart shows the share of female workers and leaders, highlighting representation gaps."
+            chart_with_download(
+              ns, "gender_overview", height = "450px", title = "Gender Balance Overview",
+              description = paste(
+                "The teal bar is the average share of workers who are women, the coral bar the",
+                "average share of firms with female ownership, across the countries in view.",
+                "Compare the heights to see whether ownership keeps pace with employment."
+              )
             )
           )
         )
@@ -130,10 +145,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-line"), " Female Participation Trends"),
           card_body(
-            chart_with_download(ns, "participation_chart", height = "350px", title = "Female Participation Trends"),
-            p(
-              class = "text-muted small mt-2",
-              "Lines trace how female employment indicators evolve across income groups, flagging progress or setbacks."
+            chart_with_download(
+              ns, "participation_chart", height = "350px", title = "Female Participation Trends",
+              description = paste(
+                "Each dot is a world region, with its average share of female workers on the",
+                "horizontal axis and of firms with female ownership on the vertical. Dots further",
+                "up and to the right have more women in both roles."
+              )
             )
           )
         )
@@ -142,10 +160,13 @@ ui <- function(id) {
         card(
           card_header(icon("project-diagram"), " Workforce vs. Productivity"),
           card_body(
-            chart_with_download(ns, "scatter_productivity", height = "350px", title = "Workforce vs. Productivity"),
-            p(
-              class = "text-muted small mt-2",
-              "Each point connects workforce constraints with capacity utilization, highlighting whether labor shortages coincide with lower productivity."
+            chart_with_download(
+              ns, "scatter_productivity", height = "350px", title = "Workforce vs. Productivity",
+              description = paste(
+                "Each dot is a country: share of firms citing workforce as an obstacle across,",
+                "capacity utilization (%) up, shaded red to green as its share of female workers",
+                "rises. The dashed line slopes up if the two tend to rise together."
+              )
             )
           )
         )
@@ -159,10 +180,13 @@ ui <- function(id) {
         card(
           card_header(icon("layer-group"), " Female Ownership by Region"),
           card_body(
-            chart_with_download(ns, "regional_gender", height = "350px", title = "Female Ownership by Region"),
-            p(
-              class = "text-muted small mt-2",
-              "Bars summarize female ownership prevalence by region, revealing where women-led firms are most common."
+            chart_with_download(
+              ns, "regional_gender", height = "350px", title = "Female Ownership by Region",
+              description = paste(
+                "For each region, the teal bar is the average share of female workers and the",
+                "coral bar the share of firms with female ownership (%). Compare one color across",
+                "regions, or the pair within a region."
+              )
             )
           )
         )
@@ -171,10 +195,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-area"), " Gender Gap Analysis"),
           card_body(
-            chart_with_download(ns, "gender_gap_chart", height = "350px", title = "Gender Gap Analysis"),
-            p(
-              class = "text-muted small mt-2",
-              "This chart contrasts employment and ownership gaps, showing where representation diverges the most."
+            chart_with_download(
+              ns, "gender_gap_chart", height = "350px", title = "Gender Gap Analysis",
+              description = paste(
+                "Each bar is a country's share of female workers minus its share of firms with",
+                "female ownership, in percentage points, for the 15 countries with the widest gap.",
+                "Redder bars mark larger gaps."
+              )
             )
           )
         )
@@ -188,10 +215,14 @@ ui <- function(id) {
         card(
           card_header(icon("coins"), " Workforce Challenge by Firm Size"),
           card_body(
-            chart_with_download(ns, "firm_size_comparison", height = "350px", title = "Workforce Challenge by Firm Size"),
-            p(
-              class = "text-muted small mt-2",
-              "Firm size box plots show how workforce obstacles differ by company size."
+            chart_with_download(
+              ns, "firm_size_comparison", height = "350px",
+              title = "Workforce Challenge by Firm Size",
+              description = paste(
+                "One box per firm size group, built from country values for workforce as an",
+                "obstacle (% of firms): the box holds the middle half of countries and the line",
+                "inside is the median."
+              )
             )
           )
         )
@@ -200,10 +231,13 @@ ui <- function(id) {
         card(
           card_header(icon("graduation-cap"), " Skills & Gender Correlation"),
           card_body(
-            chart_with_download(ns, "skills_correlation", height = "350px", title = "Skills & Gender Correlation"),
-            p(
-              class = "text-muted small mt-2",
-              "Scatter points compare skilled labor availability with female employment shares to reveal inclusion linkages."
+            chart_with_download(
+              ns, "skills_correlation", height = "350px", title = "Skills & Gender Correlation",
+              description = paste(
+                "Each dot is a country colored by region, placed by its share of firms with female",
+                "ownership and its capacity utilization (%). A dashed line rising to the right",
+                "means the two tend to move together."
+              )
             )
           )
         )

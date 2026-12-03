@@ -30,7 +30,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -40,7 +41,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -106,7 +107,14 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "country_profile_map", height = "400px", title = "Country Geographic Context")
+            map_with_caption(
+              ns, "country_profile_map", height = "400px", title = "Country Geographic Context",
+              description = paste(
+                "Each circle is a country in view, not only the one selected above, sized and",
+                "colored by the map indicator: bigger, darker red circles mean higher values.",
+                "Click a circle to see its figure."
+              )
+            )
           )
         )
       )
@@ -119,10 +127,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-pie"), "Business Environment Radar"),
           card_body(
-            chart_with_download(ns, "radar_chart", height = "400px", title = "Business Environment Radar"),
-            p(
-              class = "text-muted small mt-2",
-              "The radar highlights how the selected country scores across infrastructure, finance, governance, capacity, exports, and gender equity relative to a 0–100 scale."
+            chart_with_download(
+              ns, "radar_chart", height = "400px", title = "Business Environment Radar",
+              description = paste(
+                "Each spoke is one area scored 0 to 100 for the selected country, and further out",
+                "is better. Infrastructure loses 5 points per monthly outage, Low Corruption is",
+                "100 minus bribery incidence, and export and female ownership shares are doubled."
+              )
             )
           )
         )
@@ -149,20 +160,27 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "infra_chart1", height = "300px", title = "Infrastructure Obstacles"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Bars rank which infrastructure services firms flag as biggest obstacles, indicating where reliability investments are needed."
+                  chart_with_download(
+                    ns, "infra_chart1", height = "300px", title = "Infrastructure Obstacles",
+                    description = paste(
+                      "Four bars for the selected country: power outages per month, outage length",
+                      "in hours, and the % of firms with a generator or with water shortages.",
+                      "Units differ, so read each bar on its own; color runs from green (low) to",
+                      "red (high)."
+                    )
                   ),
                   uiOutput(ns("infra_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "infra_chart2", height = "300px", title = "Power Source Distribution"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "The pie shows how firms power operations (grid, generator, mixed), revealing dependence on backup generation."
+                  chart_with_download(
+                    ns, "infra_chart2", height = "300px", title = "Power Source Distribution",
+                    description = paste(
+                      "Only the Generator Primary slice comes from the survey: the selected",
+                      "country's share of firms with a generator. The Grid Only, Mixed and Solar",
+                      "slices are set estimates built around it, not survey figures."
+                    )
                   )
                 )
               )
@@ -171,19 +189,25 @@ ui <- function(id) {
               class = "mt-3",
               column(6,
                 tagList(
-                  chart_with_download(ns, "infra_chart3", height = "300px", title = "Water & Transport Constraints"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Shows water and transport infrastructure constraints affecting business operations."
+                  chart_with_download(
+                    ns, "infra_chart3", height = "300px", title = "Water & Transport Constraints",
+                    description = paste(
+                      "Two bars for the selected country: the % of firms that faced water",
+                      "shortages and the % that call transport a major obstacle. A taller bar",
+                      "means the problem reaches more firms."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "infra_chart4", height = "300px", title = "Internet & Telecom Access"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Displays telecommunications access and internet connectivity rates for the country."
+                  chart_with_download(
+                    ns, "infra_chart4", height = "300px", title = "Internet & Telecom Access",
+                    description = paste(
+                      "The bar is the share of the selected country's firms with their own",
+                      "website, on a 0 to 100% scale. Bars for internet access and email use",
+                      "appear only where the data hold them."
+                    )
                   )
                 )
               )
@@ -196,20 +220,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "finance_chart1", height = "300px", title = "Financial Access Overview"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Financial product uptake across credit and deposit instruments highlights where inclusion gaps remain."
+                  chart_with_download(
+                    ns, "finance_chart1", height = "300px", title = "Financial Access Overview",
+                    description = paste(
+                      "Each bar is the % of the selected country's firms that hold a bank account,",
+                      "a credit line or an overdraft facility, or that applied for a loan. Taller",
+                      "bars mean wider use."
+                    )
                   ),
                   uiOutput(ns("finance_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "finance_chart2", height = "300px", title = "Collateral Requirements"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "The gauge reports average collateral required for loans; higher values signal tighter lending conditions."
+                  chart_with_download(
+                    ns, "finance_chart2", height = "300px", title = "Collateral Requirements",
+                    description = paste(
+                      "The dial gives the average value of collateral needed for a loan in the",
+                      "selected country, as a % of the loan amount, on a 0 to 300% scale. Green",
+                      "covers under 100%, amber 100 to 200%, red above 200%."
+                    )
                   )
                 )
               )
@@ -222,20 +252,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Bribery prevalence by transaction type surfaces which interactions with government most often trigger informal payments."
+                  chart_with_download(
+                    ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type",
+                    description = paste(
+                      "Two bars for the selected country: the % of firms that call corruption a",
+                      "major obstacle and the % that met at least one bribe request. Bars shade",
+                      "from green toward red as the value rises."
+                    )
                   ),
                   uiOutput(ns("governance_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "gov_chart2", height = "300px", title = "Regulatory Burden"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Management time spent on regulatory tasks highlights the bureaucracy burden affecting daily operations."
+                  chart_with_download(
+                    ns, "gov_chart2", height = "300px", title = "Regulatory Burden",
+                    description = paste(
+                      "A single bar: the share of senior managers' time spent dealing with",
+                      "government regulations in the selected country. A taller bar means more",
+                      "management time goes to red tape."
+                    )
                   )
                 )
               )
@@ -248,20 +284,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "workforce_chart1", height = "300px", title = "Workforce Composition"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Shows workforce composition including female participation and skill levels."
+                  chart_with_download(
+                    ns, "workforce_chart1", height = "300px", title = "Workforce Composition",
+                    description = paste(
+                      "One bar is the % of permanent full-time workers who are women, the other",
+                      "the % of firms with a woman among the owners, both for the selected country",
+                      "on a 0 to 100% scale."
+                    )
                   ),
                   uiOutput(ns("workforce_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "workforce_chart2", height = "300px", title = "Training & Development"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Displays training programs and workforce development initiatives."
+                  chart_with_download(
+                    ns, "workforce_chart2", height = "300px", title = "Training & Development",
+                    description = paste(
+                      "The dial is 100 minus the % of the selected country's firms that call an",
+                      "inadequately educated workforce a major obstacle, so higher is better.",
+                      "Bands run red below 33, amber to 66, green above."
+                    )
                   )
                 )
               )
@@ -274,19 +316,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "crime_chart1", height = "300px", title = "Crime as Business Obstacle"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Shows crime and security costs as obstacles to business operations."
+                  chart_with_download(
+                    ns, "crime_chart1", height = "300px", title = "Crime as Business Obstacle",
+                    description = paste(
+                      "Two bars for the selected country: the % of firms that see crime, theft and",
+                      "disorder as a major obstacle, and security spending as a % of annual sales.",
+                      "The units differ, so read each bar against its own label."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "crime_chart2", height = "300px", title = "Security Expenditure & Losses"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Displays security expenditure and crime-related losses."
+                  chart_with_download(
+                    ns, "crime_chart2", height = "300px", title = "Security Expenditure & Losses",
+                    description = paste(
+                      "The dial gives losses from theft and vandalism as a % of annual sales in",
+                      "the selected country, on a 0 to 10% scale. Green runs to 2%, amber to 5%",
+                      "and red beyond."
+                    )
                   )
                 )
               )
@@ -299,19 +347,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "performance_chart1", height = "300px", title = "Capacity Utilization"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Shows capacity utilization and operational efficiency metrics."
+                  chart_with_download(
+                    ns, "performance_chart1", height = "300px", title = "Capacity Utilization",
+                    description = paste(
+                      "The bar is capacity utilization in the selected country: output as a % of",
+                      "what firms could produce with their current equipment and staff. Higher",
+                      "means less idle capacity, on a 0 to 100% scale."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "performance_chart2", height = "300px", title = "Export Orientation"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Displays export orientation and international market participation."
+                  chart_with_download(
+                    ns, "performance_chart2", height = "300px", title = "Export Orientation",
+                    description = paste(
+                      "Two bars for the selected country: the % of firms that export and the",
+                      "average % of sales exported, directly or indirectly, both on a 0 to 100%",
+                      "scale."
+                    )
                   ),
                   uiOutput(ns("performance_correlation"))
                 )
@@ -323,10 +377,14 @@ ui <- function(id) {
             title = "Time Series",
             icon = icon("area-chart"),
             tagList(
-              chart_with_download(ns, "time_series", height = "400px", title = "Indicator Trends Over Time"),
-              p(
-                class = "text-muted small mt-2",
-                "Trend lines track how outages, credit access, and bribery have evolved over survey waves, making it easy to spot improvements or setbacks."
+              chart_with_download(
+                ns, "time_series", height = "400px", title = "Indicator Trends Over Time",
+                description = paste(
+                  "Lines follow the selected country's power outages per month, credit line access",
+                  "(% of firms) and bribery incidence (% of firms) over its survey years, on the",
+                  "left axis. The dashed purple line is World Bank GDP per capita growth (%), on",
+                  "the right axis."
+                )
               ),
               uiOutput(ns("timeseries_correlation"))
             )
@@ -363,19 +421,28 @@ ui <- function(id) {
                 class = "mb-4",
                 column(6,
                   tagList(
-                    chart_with_download(ns, "macro_radar", height = "350px", title = "Macro Environment Radar"),
-                    p(
-                      class = "text-muted small mt-2",
-                      "National-level indicators on governance, infrastructure, and trade complement the firm-level business environment radar."
+                    chart_with_download(
+                      ns, "macro_radar", height = "350px", title = "Macro Environment Radar",
+                      description = paste(
+                        "Each spoke is a World Bank national indicator for the selected country",
+                        "near its survey year, scaled 0 to 100 so further out is stronger. Four",
+                        "governance scores are rescaled from minus 2.5 to 2.5; electricity access",
+                        "and internet use are % of people."
+                      )
                     )
                   )
                 ),
                 column(6,
                   tagList(
-                    chart_with_download(ns, "wbes_vs_wb_chart", height = "350px", title = "WBES vs National Indicators"),
-                    p(
-                      class = "text-muted small mt-2",
-                      "Compares firm-reported metrics (WBES) with national statistics (World Bank) to identify perception gaps."
+                    chart_with_download(
+                      ns, "wbes_vs_wb_chart", height = "350px",
+                      title = "WBES vs National Indicators",
+                      description = paste(
+                        "Each pair sets a firm survey score (teal) beside a national World Bank",
+                        "score (coral), 0 to 100. Reliable Power is the % of firms without a",
+                        "generator against electricity access; Low Corruption is 100 minus bribery",
+                        "incidence against rescaled Control of Corruption."
+                      )
                     ),
                     uiOutput(ns("wbes_vs_wb_stats"))
                   )
@@ -386,19 +453,27 @@ ui <- function(id) {
                 class = "mb-4",
                 column(6,
                   tagList(
-                    chart_with_download(ns, "governance_chart", height = "300px", title = "Governance Indicators (WGI)"),
-                    p(
-                      class = "text-muted small mt-2",
-                      "World Bank Worldwide Governance Indicators ranging from -2.5 (weak) to +2.5 (strong)."
+                    chart_with_download(
+                      ns, "governance_chart", height = "300px",
+                      title = "Governance Indicators (WGI)",
+                      description = paste(
+                        "Each bar is one of six Worldwide Governance Indicators for the selected",
+                        "country, from minus 2.5 (weak) to 2.5 (strong). Green bars sit above the",
+                        "dotted zero line, the world average, and red bars below it."
+                      )
                     )
                   )
                 ),
                 column(6,
                   tagList(
-                    chart_with_download(ns, "economic_trends_chart", height = "300px", title = "Economic Trends"),
-                    p(
-                      class = "text-muted small mt-2",
-                      "GDP growth and inflation trends over time provide macroeconomic context."
+                    chart_with_download(
+                      ns, "economic_trends_chart", height = "300px", title = "Economic Trends",
+                      description = paste(
+                        "Two World Bank lines over the last ten years for the selected country:",
+                        "GDP per capita growth (teal) and consumer price inflation (coral), in %",
+                        "per year. Points under the dotted zero line mean falling output per",
+                        "person or falling prices."
+                      )
                     ),
                     uiOutput(ns("economic_correlation"))
                   )

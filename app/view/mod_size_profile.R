@@ -18,12 +18,13 @@ box::use(
 )
 
 # Helper function to create chart container with caption
-chart_with_caption <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_caption <- function(ns, output_id, height = "400px", title = NULL,
+                               description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -77,7 +78,14 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "size_profile_map", height = "400px", title = "Firm Size Geographic Distribution")
+            map_with_caption(
+              ns, "size_profile_map", height = "400px", title = "Firm Size Geographic Distribution",
+              description = paste(
+                "Circles sit on the surveyed countries, sized and colored by the indicator chosen",
+                "above for the firm size picked in the sidebar: bigger, darker red circles mean",
+                "higher values."
+              )
+            )
           )
         )
       )
@@ -90,7 +98,15 @@ ui <- function(id) {
         card(
           card_header(icon("chart-pie"), "Business Environment Radar"),
           card_body(
-            chart_with_caption(ns, "radar_chart", height = "400px", title = "Business Environment Radar")
+            chart_with_caption(
+              ns, "radar_chart", height = "400px", title = "Business Environment Radar",
+              description = paste(
+                "Each spoke scores one indicator from 0 to 100 for the chosen firm size, and",
+                "further out is better. Infrastructure drops 5 points per monthly outage, low",
+                "corruption is 100 minus bribery incidence, and export and gender spokes double",
+                "the raw share."
+              )
+            )
           )
         )
       ),
@@ -116,20 +132,27 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  plotlyOutput(ns("infra_chart1"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Bars rank which infrastructure services firms of this size flag as biggest obstacles."
+                  chart_with_caption(
+                    ns, "infra_chart1", height = "300px",
+                    description = paste(
+                      "Four bars, averaged over the countries in view: outages per month, outage",
+                      "length in hours, and shares of firms with a generator or short of water",
+                      "(%). Colors go green to red as values rise; units differ, so read each bar",
+                      "alone."
+                    )
                   ),
                   uiOutput(ns("infra_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  plotlyOutput(ns("infra_chart2"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "The pie shows how firms of this size power operations (grid, generator, mixed)."
+                  chart_with_caption(
+                    ns, "infra_chart2", height = "300px",
+                    description = paste(
+                      "Only the generator slice is survey data, sized by the share of firms of",
+                      "this size with a generator. The mixed and solar slices are fixed values and",
+                      "grid only fills the rest, so read the split as a rough guide."
+                    )
                   )
                 )
               )
@@ -137,19 +160,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  plotlyOutput(ns("infra_chart3"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Water and transport constraints for firms of this size."
+                  chart_with_caption(
+                    ns, "infra_chart3", height = "300px",
+                    description = paste(
+                      "Both bars are in % of firms of the chosen size, averaged over the countries",
+                      "in view: one counts firms hit by water shortages, the other firms that rate",
+                      "transport as a major obstacle."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  plotlyOutput(ns("infra_chart4"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Digital connectivity metrics for firms of this size."
+                  chart_with_caption(
+                    ns, "infra_chart4", height = "300px",
+                    description = paste(
+                      "Each bar is the share of firms of the chosen size (0 to 100%) using a",
+                      "digital tool: internet access, their own website or email, shown only where",
+                      "the data records it."
+                    )
                   )
                 )
               )
@@ -162,20 +191,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  plotlyOutput(ns("finance_chart1"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Financial product uptake across credit and deposit instruments for this firm size."
+                  chart_with_caption(
+                    ns, "finance_chart1", height = "300px",
+                    description = paste(
+                      "Each bar is the share of firms of the chosen size, from 0 to 100%, that",
+                      "hold a bank account, a credit line or an overdraft, or that applied for a",
+                      "loan."
+                    )
                   ),
                   uiOutput(ns("finance_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  plotlyOutput(ns("finance_chart2"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "The gauge reports average collateral required for loans for firms of this size."
+                  chart_with_caption(
+                    ns, "finance_chart2", height = "300px",
+                    description = paste(
+                      "The gauge gives the average collateral demanded for a loan from firms of",
+                      "this size, as a % of the loan's value, on a 0 to 300% dial: green up to",
+                      "100%, orange to 200%, red beyond."
+                    )
                   )
                 )
               )
@@ -188,20 +223,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  plotlyOutput(ns("gov_chart1"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Bribery prevalence by transaction type for firms of this size."
+                  chart_with_caption(
+                    ns, "gov_chart1", height = "300px",
+                    description = paste(
+                      "Two bars for firms of this size: the share naming corruption as a major",
+                      "obstacle and the share that met at least one bribe request (%). Bars shift",
+                      "from green to red as the share rises."
+                    )
                   ),
                   uiOutput(ns("governance_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  plotlyOutput(ns("gov_chart2"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Management time spent on regulatory tasks for this firm size category."
+                  chart_with_caption(
+                    ns, "gov_chart2", height = "300px",
+                    description = paste(
+                      "The single bar is the average share of senior managers' time spent dealing",
+                      "with government regulations, in % of their working time, for firms of the",
+                      "chosen size."
+                    )
                   )
                 )
               )
@@ -214,20 +255,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  plotlyOutput(ns("workforce_chart1"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Gender composition in workforce and ownership for firms of this size."
+                  chart_with_caption(
+                    ns, "workforce_chart1", height = "300px",
+                    description = paste(
+                      "For firms of this size, one bar is the share of permanent full-time workers",
+                      "who are women and the other the share of firms with at least one woman",
+                      "among the owners (0 to 100%)."
+                    )
                   ),
                   uiOutput(ns("workforce_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  plotlyOutput(ns("workforce_chart2"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Workforce quality and training metrics for this firm size."
+                  chart_with_caption(
+                    ns, "workforce_chart2", height = "300px",
+                    description = paste(
+                      "The gauge reads 100 minus the share of firms of this size that call an",
+                      "inadequately educated workforce a major obstacle, so higher is better: red",
+                      "below 40, orange to 70, green above."
+                    )
                   )
                 )
               )
@@ -240,19 +287,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  plotlyOutput(ns("crime_chart1"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Crime as obstacle and security costs for firms of this size."
+                  chart_with_caption(
+                    ns, "crime_chart1", height = "300px",
+                    description = paste(
+                      "Two bars in different units: the share of firms of this size that call",
+                      "crime a major obstacle (% of firms) and their spending on security as a %",
+                      "of annual sales."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  plotlyOutput(ns("crime_chart2"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Crime-related losses as percentage of sales."
+                  chart_with_caption(
+                    ns, "crime_chart2", height = "300px",
+                    description = paste(
+                      "The gauge shows what firms of this size lose to theft and vandalism as a %",
+                      "of annual sales, on a 0 to 10% dial: green under 2%, orange from 2 to 5%,",
+                      "red above 5%."
+                    )
                   )
                 )
               )
@@ -265,19 +318,24 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  plotlyOutput(ns("performance_chart1"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Operational performance metrics for firms of this size."
+                  chart_with_caption(
+                    ns, "performance_chart1", height = "300px",
+                    description = paste(
+                      "Average capacity utilization for firms of this size, the output they",
+                      "produce as a % of the most they could, on a dial that is red below 50%,",
+                      "orange to 75% and green above."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  plotlyOutput(ns("performance_chart2"), height = "300px"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Export orientation of firms of this size."
+                  chart_with_caption(
+                    ns, "performance_chart2", height = "300px",
+                    description = paste(
+                      "The gauge gives the share of firms of this size that export, from 0 to",
+                      "100%: red under 20%, orange from 20 to 50% and green above 50%."
+                    )
                   ),
                   uiOutput(ns("performance_correlation"))
                 )
@@ -289,10 +347,12 @@ ui <- function(id) {
             title = "Country Distribution",
             icon = icon("globe"),
             tagList(
-              plotlyOutput(ns("country_dist"), height = "400px"),
-              p(
-                class = "text-muted small mt-2",
-                "Shows the geographic distribution of surveyed firms in this size category across countries."
+              chart_with_caption(
+                ns, "country_dist", height = "400px",
+                description = paste(
+                  "Each bar is one of the 15 countries with the most surveyed firms of the size",
+                  "picked in the sidebar, sorted tallest first; its height is the number of firms."
+                )
               )
             )
           )

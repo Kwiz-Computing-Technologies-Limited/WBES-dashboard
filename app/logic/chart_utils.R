@@ -19,14 +19,22 @@ generate_chart_id <- function(chart_name, timestamp = TRUE) {
 }
 
 #' Create chart caption HTML
+#'
+#' The caption sits under a chart or map: an optional description, then the
+#' source line. The description says in one or two plain sentences what the
+#' chart shows and how to read it. The download script
+#' (static/js/wbes-downloads.js) puts both into the downloaded file.
 #' @param chart_name Name of the chart for ID generation
+#' @param description What the chart shows and how to read it (NULL for none)
 #' @return HTML tags for caption
 #' @export
-create_chart_caption <- function(chart_name = "chart") {
+create_chart_caption <- function(chart_name = "chart", description = NULL) {
   chart_id <- generate_chart_id(chart_name)
+  has_description <- length(description) == 1 && !is.na(description) && nzchar(trimws(description))
   tags$div(
     class = "chart-caption text-muted small mt-2",
     style = "font-size: 0.75rem; border-top: 1px solid #dee2e6; padding-top: 0.5rem;",
+    if (has_description) tags$p(class = "chart-description", trimws(description)),
     tags$span("Source: World Bank Enterprise Surveys | "),
     tags$span("Created by: Kwiz Computing Technologies | "),
     tags$span(paste0("ID: ", chart_id))
@@ -65,9 +73,12 @@ chart_download_button <- function(output_id, what = c("chart", "map")) {
 #' @param height Chart height
 #' @param title Optional title
 #' @param chart_type Type of chart for proper download
+#' @param description What the chart shows and how to read it, shown above
+#'   the source line
 #' @return HTML container
 #' @export
-chart_with_caption <- function(ns, output_id, height = "400px", title = NULL, chart_type = "plotly") {
+chart_with_caption <- function(ns, output_id, height = "400px", title = NULL, chart_type = "plotly",
+                               description = NULL) {
   div(
     class = "position-relative chart-container",
     if (!is.null(title)) tags$h4(title, class = "text-primary-teal mb-2"),
@@ -81,7 +92,7 @@ chart_with_caption <- function(ns, output_id, height = "400px", title = NULL, ch
     } else if (chart_type == "leaflet") {
       leaflet::leafletOutput(ns(output_id), height = height)
     },
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -90,9 +101,11 @@ chart_with_caption <- function(ns, output_id, height = "400px", title = NULL, ch
 #' @param output_id Output ID
 #' @param height Map height
 #' @param title Optional title
+#' @param description What the map shows and how to read it, shown above
+#'   the source line
 #' @return HTML container
 #' @export
-map_with_caption <- function(ns, output_id, height = "350px", title = NULL) {
+map_with_caption <- function(ns, output_id, height = "350px", title = NULL, description = NULL) {
   div(
     class = "position-relative map-container",
     if (!is.null(title)) tags$h4(title, class = "text-primary-teal mb-2"),
@@ -102,6 +115,6 @@ map_with_caption <- function(ns, output_id, height = "350px", title = NULL) {
       chart_download_button(ns(output_id), what = "map")
     ),
     leaflet::leafletOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }

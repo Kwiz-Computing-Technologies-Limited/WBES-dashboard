@@ -23,7 +23,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -33,7 +34,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -90,7 +91,13 @@ ui <- function(id) {
             ),
             width = "300px"
           ),
-          map_with_caption(ns, "world_map", height = "450px", title = "Business Environment by Country")
+          map_with_caption(
+            ns, "world_map", height = "450px", title = "Business Environment by Country",
+            description = paste(
+              "Each circle is a surveyed country, sized and colored by the indicator chosen above:",
+              "bigger, darker red circles mean higher values. Tap or click a circle to see its figure."
+            )
+          )
         )
       )
     )
@@ -103,10 +110,12 @@ ui <- function(id) {
       card(
         card_header(icon("exclamation-triangle"), "Top Business Obstacles"),
         card_body(
-          chart_with_download(ns, "obstacles_chart", height = "400px", title = "Top Business Constraints"),
-          p(
-            class = "text-muted small mt-2",
-            "Bars rank the most frequently cited obstacles among surveyed firms, making it easy to see which constraints dominate the business landscape."
+          chart_with_download(
+            ns, "obstacles_chart", height = "400px", title = "Top Business Constraints",
+            description = paste(
+              "Each bar is the share of firms that name this issue as a major obstacle, averaged",
+              "over the countries in view. Longer bars mean more firms are held back by it."
+            )
           )
         )
       )
@@ -115,10 +124,13 @@ ui <- function(id) {
       card(
         card_header(icon("chart-bar"), "Regional Comparison - Key Indicators"),
         card_body(
-          chart_with_download(ns, "regional_comparison", height = "400px", title = "Regional Performance Comparison"),
-          p(
-            class = "text-muted small mt-2",
-            "Grouped bars compare infrastructure reliability, access to finance, and bribery exposure across regions, highlighting where each region performs strongest."
+          chart_with_download(
+            ns, "regional_comparison", height = "400px", title = "Regional Performance Comparison",
+            description = paste(
+              "For each region, three bars give its countries' average power outages per month,",
+              "share of firms with a credit line (%) and bribery incidence (%). The units differ,",
+              "so compare one color across regions rather than the bars with each other."
+            )
           )
         )
       )
@@ -135,10 +147,12 @@ ui <- function(id) {
           class = "card-header-secondary"
         ),
         card_body(
-          chart_with_download(ns, "infrastructure_gauge", height = "250px", title = "Infrastructure Index"),
-          p(
-            class = "text-muted small mt-2",
-            "The gauge summarizes regional infrastructure strength on a 0–100 scale; the threshold line marks the target resilience benchmark."
+          chart_with_download(
+            ns, "infrastructure_gauge", height = "250px", title = "Infrastructure Index",
+            description = paste(
+              "A 0 to 100 score from the average power outages per month in the countries in view:",
+              "each monthly outage takes 10 points off, so higher is better. The coral line marks 75."
+            )
           )
         )
       )
@@ -151,10 +165,12 @@ ui <- function(id) {
           class = "card-header-secondary"
         ),
         card_body(
-          chart_with_download(ns, "finance_gauge", height = "250px", title = "Finance Access Index"),
-          p(
-            class = "text-muted small mt-2",
-            "This dial tracks how easily firms secure formal credit; scores below the threshold highlight markets where access remains constrained."
+          chart_with_download(
+            ns, "finance_gauge", height = "250px", title = "Finance Access Index",
+            description = paste(
+              "The average share of firms with a bank loan or credit line in the countries in view,",
+              "from 0 to 100%. The green line marks 50%; the bands run from low (red) to high (green)."
+            )
           )
         )
       )
@@ -206,7 +222,14 @@ ui <- function(id) {
                         style = "width: 36px; padding: 0.25rem 0.5rem;",
                         title = "Next indicator")
           ),
-          chart_with_download(ns, "density_plot_1", height = "320px"),
+          chart_with_download(
+            ns, "density_plot_1", height = "320px",
+            description = paste(
+              "How the chosen indicator is spread across the countries in view: the curve is",
+              "highest where most countries sit. The dashed red line marks the mean, the dotted",
+              "blue line the median."
+            )
+          ),
           uiOutput(ns("density_stats_1")),
           tags$div(
             class = "mt-3",
@@ -250,7 +273,13 @@ ui <- function(id) {
                         style = "width: 36px; padding: 0.25rem 0.5rem;",
                         title = "Next indicator")
           ),
-          chart_with_download(ns, "density_plot_2", height = "320px"),
+          chart_with_download(
+            ns, "density_plot_2", height = "320px",
+            description = paste(
+              "The same view for a second indicator, so two spreads can be compared side by side.",
+              "The dashed red line marks the mean, the dotted blue line the median."
+            )
+          ),
           uiOutput(ns("density_stats_2")),
           tags$div(
             class = "mt-3",

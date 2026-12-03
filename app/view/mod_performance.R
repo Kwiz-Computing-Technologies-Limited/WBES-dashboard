@@ -17,7 +17,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -27,7 +28,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -69,7 +70,15 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "performance_map", height = "400px", title = "Business Performance Indicators by Country")
+            map_with_caption(
+              ns, "performance_map", height = "400px",
+              title = "Business Performance Indicators by Country",
+              description = paste(
+                "Each circle is a country in view, sized and colored by the map indicator picked",
+                "above: bigger, darker circles mean higher values. Click a circle to see the",
+                "country's figure."
+              )
+            )
           )
         )
       )
@@ -100,10 +109,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-bar"), " Performance Indicators by Country"),
           card_body(
-            chart_with_download(ns, "bar_chart", height = "450px", title = "Performance Indicators by Country"),
-            p(
-              class = "text-muted small mt-2",
-              "Bars compare capacity utilization or export participation across countries to spotlight standout performers."
+            chart_with_download(
+              ns, "bar_chart", height = "450px", title = "Performance Indicators by Country",
+              description = paste(
+                "Each bar is one country's capacity utilization or share of exporting firms (%),",
+                "as picked above, for up to 20 countries in the Sort By order. Colors run from red",
+                "for lower values to green for higher."
+              )
             )
           )
         )
@@ -112,10 +124,13 @@ ui <- function(id) {
         card(
           card_header(icon("globe-africa"), " Regional Performance"),
           card_body(
-            chart_with_download(ns, "regional_chart", height = "450px", title = "Regional Performance"),
-            p(
-              class = "text-muted small mt-2",
-              "Regional averages reveal how performance differs across geographies, contextualizing country scores."
+            chart_with_download(
+              ns, "regional_chart", height = "450px", title = "Regional Performance",
+              description = paste(
+                "Each bar is a region's performance index: the mean of capacity utilization and",
+                "the share of exporting firms (%) over its countries in view. Longer bars mean a",
+                "higher combined score."
+              )
             )
           )
         )
@@ -129,10 +144,13 @@ ui <- function(id) {
         card(
           card_header(icon("shipping-fast"), " Export Intensity Matrix"),
           card_body(
-            chart_with_download(ns, "export_matrix", height = "350px", title = "Export Intensity Matrix"),
-            p(
-              class = "text-muted small mt-2",
-              "The matrix contrasts export participation with firm characteristics, helping identify segments driving trade."
+            chart_with_download(
+              ns, "export_matrix", height = "350px", title = "Export Intensity Matrix",
+              description = paste(
+                "Each dot is a country, with capacity utilization (%) on the horizontal axis and",
+                "the share of exporting firms (%) on the vertical. A dashed line rising to the",
+                "right means the two tend to rise together."
+              )
             )
           )
         )
@@ -141,10 +159,14 @@ ui <- function(id) {
         card(
           card_header(icon("industry"), " Capacity vs. Obstacles"),
           card_body(
-            chart_with_download(ns, "capacity_obstacles", height = "350px", title = "Capacity vs. Obstacles"),
-            p(
-              class = "text-muted small mt-2",
-              "Scatter points show how operational capacity aligns with reported obstacles, highlighting binding constraints."
+            chart_with_download(
+              ns, "capacity_obstacles", height = "350px", title = "Capacity vs. Obstacles",
+              description = paste(
+                "Each dot is a country colored by region: across, the mean of its corruption",
+                "obstacle, electricity obstacle and credit line shares; up, its capacity",
+                "utilization (%). A dashed line falling to the right means more obstacles go with",
+                "less capacity use."
+              )
             )
           )
         )
@@ -158,10 +180,13 @@ ui <- function(id) {
         card(
           card_header(icon("trophy"), " Competitiveness Index"),
           card_body(
-            chart_with_download(ns, "competitiveness_chart", height = "350px", title = "Competitiveness Index"),
-            p(
-              class = "text-muted small mt-2",
-              "This index blends performance indicators to benchmark overall competitiveness across markets."
+            chart_with_download(
+              ns, "competitiveness_chart", height = "350px", title = "Competitiveness Index",
+              description = paste(
+                "Each bar is a country's competitiveness score: 60% weight on capacity utilization",
+                "and 40% on the share of exporting firms. The 15 top scores in view show, shading",
+                "from sand to teal as the score rises."
+              )
             )
           )
         )
@@ -170,10 +195,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-area"), " Performance by Firm Size"),
           card_body(
-            chart_with_download(ns, "firm_size_performance", height = "350px", title = "Performance by Firm Size"),
-            p(
-              class = "text-muted small mt-2",
-              "Box plots summarize performance dispersion by firm size to reveal variability."
+            chart_with_download(
+              ns, "firm_size_performance", height = "350px", title = "Performance by Firm Size",
+              description = paste(
+                "For each firm size group, the teal box spreads countries' capacity utilization",
+                "and the coral box their share of exporting firms (%). Each box holds the middle",
+                "half of countries; the line inside is the median."
+              )
             )
           )
         )
@@ -187,10 +215,13 @@ ui <- function(id) {
         card(
           card_header(icon("balance-scale"), " Export vs. Infrastructure"),
           card_body(
-            chart_with_download(ns, "export_infra", height = "350px", title = "Export vs. Infrastructure"),
-            p(
-              class = "text-muted small mt-2",
-              "Scatter compares export participation with infrastructure reliability to show how logistics affect trade."
+            chart_with_download(
+              ns, "export_infra", height = "350px", title = "Export vs. Infrastructure",
+              description = paste(
+                "Each dot is a country colored by region, with average power outages per month",
+                "across and the share of exporting firms (%) up. A dashed line falling to the",
+                "right means more outages go with fewer exporters."
+              )
             )
           )
         )
@@ -199,10 +230,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-pie"), " Performance Segmentation"),
           card_body(
-            chart_with_download(ns, "performance_segments", height = "350px", title = "Performance Segmentation"),
-            p(
-              class = "text-muted small mt-2",
-              "The pie groups firms into performance tiers, clarifying how many operate at high, medium, or low capacity."
+            chart_with_download(
+              ns, "performance_segments", height = "350px", title = "Performance Segmentation",
+              description = paste(
+                "Each slice counts the countries in view in one group: High Performers (capacity",
+                "use over 70% and over 20% of firms exporting), Domestic Focus (capacity only),",
+                "Export Oriented (exports only) and Developing (neither, or data missing)."
+              )
             )
           )
         )

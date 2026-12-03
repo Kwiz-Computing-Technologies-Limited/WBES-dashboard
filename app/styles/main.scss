@@ -93,6 +93,15 @@ $gray-700: #495057;
   }
 }
 
+// Chart descriptions: one or two plain sentences under each chart and map,
+// above the source line (create_chart_caption() in app/logic/chart_utils.R).
+// Muted like the source line, a little larger so it reads on a phone.
+.chart-caption .chart-description {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  margin: 0 0 0.35rem;
+}
+
 // Cards
 .card {
   border: none;

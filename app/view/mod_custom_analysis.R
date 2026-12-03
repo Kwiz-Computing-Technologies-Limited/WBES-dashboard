@@ -16,7 +16,8 @@ box::use(
           facet_wrap, scale_fill_manual, scale_color_manual],
   tidyr[pivot_longer],
   htmltools[htmlEscape],
-  DT[dataTableOutput, renderDataTable, datatable]
+  DT[dataTableOutput, renderDataTable, datatable],
+  app/logic/chart_utils[create_chart_caption]
 )
 
 #' Build the downloadable HTML report
@@ -356,10 +357,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
           class = "mb-4",
           h3(icon("chart-bar"), " Country Comparison"),
           plotlyOutput(session$ns("bar_chart_output"), height = "500px"),
-          p(
-            class = "text-muted small mt-2",
-            "Bars compare the selected indicator across your chosen countries or groups, reflecting any filters applied above."
-          )
+          create_chart_caption("bar_chart_output", description = paste(
+            "Each bar is one of the 20 countries in your selection with the highest value on",
+            "the first indicator you chose, highest at the top.",
+            "Colors run from green (lower) to red (higher)."
+          ))
         )
       }
 
@@ -368,10 +370,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
           class = "mb-4",
           h3(icon("chart-line"), " Distribution Analysis"),
           plotlyOutput(session$ns("box_plot_output"), height = "400px"),
-          p(
-            class = "text-muted small mt-2",
-            "Box plots summarize indicator dispersion and highlight outliers, allowing quick quality checks before reporting."
-          )
+          create_chart_caption("box_plot_output", description = paste(
+            "One box per region for the first indicator you chose: the box holds the middle",
+            "half of the region's countries, the line inside is the median, and lone dots",
+            "are outliers."
+          ))
         )
       }
 
@@ -380,10 +383,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
           class = "mb-4",
           h3(icon("project-diagram"), " Correlation Analysis"),
           plotlyOutput(session$ns("scatter_output"), height = "400px"),
-          p(
-            class = "text-muted small mt-2",
-            "Each point plots two indicators to reveal positive or negative relationships; hover to see the underlying country or segment."
-          )
+          create_chart_caption("scatter_output", description = paste(
+            "Each dot is a country, colored by region: your first indicator runs across and your",
+            "second up. Dots rising to the right mean the two tend to move together."
+          ))
         )
       }
 
@@ -392,10 +395,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
           class = "mb-4",
           h3(icon("th"), " Indicator Heatmap"),
           plotlyOutput(session$ns("heatmap_output"), height = "500px"),
-          p(
-            class = "text-muted small mt-2",
-            "The heatmap compares multiple indicators across entities; darker tiles signal stronger values or higher risk depending on the metric."
-          )
+          create_chart_caption("heatmap_output", description = paste(
+            "Rows are the first 15 countries in your selection and columns the indicators",
+            "you chose, shading from pale green (lower) to pale pink (higher).",
+            "Units differ, so compare down a column."
+          ))
         )
       }
 

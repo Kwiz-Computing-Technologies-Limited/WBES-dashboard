@@ -5,8 +5,8 @@
 // (app/logic/chart_utils.R) whose data-chart attribute names its plotly or
 // leaflet output. A chart offers a PNG image or an interactive HTML file; a map
 // offers an interactive HTML file. The server is never asked, so a download
-// costs no server time and needs no pandoc. Both files carry the source line
-// shown under the chart.
+// costs no server time and needs no pandoc. Both files carry the description
+// and the source line shown under the chart.
 (function () {
   'use strict';
 
@@ -47,10 +47,30 @@
     return id.replace(/^.*-/, '').replace(/_/g, ' ');
   }
 
-  function sourceLine(el) {
+  function captionOf(el) {
     var box = el && el.closest('.chart-container, .map-container, .position-relative');
-    var cap = box && box.querySelector('.chart-caption');
-    return (cap && plainText(cap.textContent)) || SOURCE;
+    return box && box.querySelector('.chart-caption');
+  }
+
+  // The caption's source line, without the description above it.
+  function sourceLine(el) {
+    var cap = captionOf(el);
+    if (!cap) return SOURCE;
+    var text = Array.prototype.filter.call(cap.childNodes, function (n) {
+      return !(n.classList && n.classList.contains('chart-description'));
+    }).map(function (n) { return n.textContent; }).join(' ');
+    return plainText(text) || SOURCE;
+  }
+
+  // The one or two sentences saying what the chart shows ('' when it has none).
+  function descriptionOf(el) {
+    var cap = captionOf(el);
+    var d = cap && cap.querySelector('.chart-description');
+    return d ? plainText(d.textContent) : '';
+  }
+
+  function descriptionHtml(description) {
+    return description ? '<div class="wbes-description">' + escapeHtml(description) + '</div>\n' : '';
   }
 
   function fileName(title, ext) {
@@ -92,6 +112,7 @@
       '<style>html,body{margin:0;padding:0;background:#fff;' +
       'font-family:"Segoe UI",Arial,sans-serif}' +
       '.wbes-widget{width:100%;height:calc(100vh - 34px)}' +
+      '.wbes-description{font-size:13px;line-height:1.45;color:#444;padding:8px 12px 0}' +
       '.wbes-source{font-size:12px;color:#555;padding:8px 12px;border-top:1px solid #dee2e6}</style>\n' +
       '</head>\n<body>\n' + body + '\n</body>\n</html>\n';
   }
@@ -112,12 +133,12 @@
     return fig;
   }
 
-  function chartHtml(gd, title, source) {
+  function chartHtml(gd, title, source, description) {
     var lib = pageScript(/plotly[^/]*\.min\.js(\?|$)/);
     if (!lib) return Promise.reject(new Error('the chart library is not on this page'));
     return fetchText(lib).then(function (js) {
       var head = '<script>' + scriptSafe(js) + '</script>\n';
-      var body = '<div id="chart" class="wbes-widget"></div>\n' +
+      var body = '<div id="chart" class="wbes-widget"></div>\n' + descriptionHtml(description) +
         '<div class="wbes-source">' + escapeHtml(source) + '</div>\n' +
         '<script>var fig = ' + jsonSafe(figure(gd)) + ';\n' +
         'Plotly.newPlot("chart", fig.data, fig.layout, {responsive: true, displaylogo: false});</script>';
@@ -125,7 +146,18 @@
     });
   }
 
-  function chartPng(gd, source) {
+  // Splits text into lines no wider than maxWidth on the given canvas context.
+  function wrapLines(ctx, text, maxWidth) {
+    var lines = [], line = '';
+    String(text || '').split(/\s+/).filter(Boolean).forEach(function (word) {
+      var next = line ? line + ' ' + word : word;
+      if (line && ctx.measureText(next).width > maxWidth) { lines.push(line); line = word; } else { line = next; }
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function chartPng(gd, source, description) {
     var width = Math.max(gd.offsetWidth || 0, 800);
     var height = Math.max(gd.offsetHeight || 0, 450);
     var scale = 2;
@@ -135,17 +167,27 @@
           var img = new Image();
           img.onload = function () {
             var band = 30 * scale;
+            var pad = 12 * scale;
+            var lineHeight = 17 * scale;
+            var descFont = (12 * scale) + 'px "Segoe UI", Arial, sans-serif';
             var canvas = document.createElement('canvas');
             canvas.width = img.width;
-            canvas.height = img.height + band;
             var ctx = canvas.getContext('2d');
+            ctx.font = descFont;
+            var lines = wrapLines(ctx, description, img.width - 2 * pad);
+            var descBand = lines.length ? lines.length * lineHeight + 8 * scale : 0;
+            canvas.height = img.height + descBand + band;   // resizing resets the context
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(img, 0, 0);
+            ctx.fillStyle = '#444444';
+            ctx.font = descFont;
+            ctx.textBaseline = 'top';
+            lines.forEach(function (l, i) { ctx.fillText(l, pad, img.height + 8 * scale + i * lineHeight); });
             ctx.fillStyle = '#555555';
             ctx.font = (11 * scale) + 'px "Segoe UI", Arial, sans-serif';
             ctx.textBaseline = 'middle';
-            ctx.fillText(source, 12 * scale, img.height + band / 2, canvas.width - 24 * scale);
+            ctx.fillText(source, pad, img.height + descBand + band / 2, canvas.width - 2 * pad);
             canvas.toBlob(function (b) {
               if (b) resolve(b); else reject(new Error('the image could not be made'));
             }, 'image/png');
@@ -172,7 +214,7 @@
     return { css: css, js: js };
   }
 
-  function mapHtml(id, title, source) {
+  function mapHtml(id, title, source, description) {
     var v = mapValues[id];
     if (!v) return Promise.reject(new Error('the map has not finished drawing yet'));
     var files = depFiles(v.deps || []);
@@ -184,6 +226,7 @@
         var head = r[0].map(function (c) { return '<style>' + c.replace(/<\/(style)/gi, '<\\/$1') + '</style>\n'; }).join('') +
           r[1].map(function (j) { return '<script>' + scriptSafe(j) + '</script>\n'; }).join('');
         var body = '<div id="htmlwidget-wbes-map" class="leaflet html-widget wbes-widget"></div>\n' +
+          descriptionHtml(description) +
           '<div class="wbes-source">' + escapeHtml(source) + '</div>\n' +
           '<script type="application/json" data-for="htmlwidget-wbes-map">' +
           jsonSafe({ x: v.x, evals: v.evals || [], jsHooks: v.jsHooks || [] }) + '</script>';
@@ -231,14 +274,15 @@
     if (!el) { toast('This chart is not on the page.'); return; }
     var title = chartTitle(el, id);
     var source = sourceLine(el);
+    var description = descriptionOf(el);
     if (el.classList.contains('leaflet')) {
       return run(btn, function () {
-        return mapHtml(id, title, source).then(function (b) { save(b, fileName(title, 'html')); });
+        return mapHtml(id, title, source, description).then(function (b) { save(b, fileName(title, 'html')); });
       });
     }
     if (!el.data || !el.data.length || !window.Plotly) { toast('This chart is still loading.'); return; }
     return run(btn, function () {
-      var make = format === 'html' ? chartHtml(el, title, source) : chartPng(el, source);
+      var make = format === 'html' ? chartHtml(el, title, source, description) : chartPng(el, source, description);
       return make.then(function (b) { save(b, fileName(title, format === 'html' ? 'html' : 'png')); });
     });
   }
