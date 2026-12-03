@@ -20,7 +20,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -30,7 +31,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -83,7 +84,14 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "finance_map", height = "400px", title = "Finance Access Indicators by Country")
+            map_with_caption(
+              ns, "finance_map", height = "400px", title = "Finance Access Indicators by Country",
+              description = paste(
+                "Each circle is a country in view, sized and shaded by the Map Indicator: credit",
+                "access, bank account, loan rejection or collateral required. Bigger, darker blue",
+                "circles mean higher values."
+              )
+            )
           )
         )
       )
@@ -116,10 +124,14 @@ ui <- function(id) {
       card(
         card_header(icon("credit-card"), "Financial Products Access by Region"),
         card_body(
-          chart_with_download(ns, "finance_by_region", height = "400px", title = "Financial Products Access by Region"),
-          p(
-            class = "text-muted small mt-2",
-            "Regional bars show uptake of formal financial products, highlighting where bank outreach is strongest."
+          chart_with_download(
+            ns, "finance_by_region", height = "400px",
+            title = "Financial Products Access by Region",
+            description = paste(
+              "For each region, three bars give the share of surveyed firms in view with a bank",
+              "account, with a credit line and with a bank loan. The loan bar is not measured: it",
+              "is set at 70% of the credit line share."
+            )
           )
         )
       )
@@ -128,10 +140,13 @@ ui <- function(id) {
       card(
         card_header(icon("chart-pie"), "Reasons for Not Applying for Loans"),
         card_body(
-          chart_with_download(ns, "no_apply_reasons", height = "400px", title = "Reasons for Not Applying for Loans"),
-          p(
-            class = "text-muted small mt-2",
-            "The pie breaks down why firms opt out of loan applications, distinguishing demand-side gaps from perceived rejection risk."
+          chart_with_download(
+            ns, "no_apply_reasons", height = "400px", title = "Reasons for Not Applying for Loans",
+            description = paste(
+              "Each slice of the ring is one reason firms in view give for not applying for a",
+              "loan, sized by how often it is cited relative to the others. A note replaces the",
+              "ring when those answers are missing."
+            )
           )
         )
       )
@@ -145,10 +160,13 @@ ui <- function(id) {
       card(
         card_header(icon("chart-bar"), "Credit-Line Access by Country"),
         card_body(
-          chart_with_download(ns, "sme_finance_gap", height = "400px", title = "Credit-Line Access by Country"),
-          p(
-            class = "text-muted small mt-2",
-            "Share of surveyed firms with a line of credit or loan, for the twelve economies with the highest access under the current filters."
+          chart_with_download(
+            ns, "sme_finance_gap", height = "400px", title = "Credit-Line Access by Country",
+            description = paste(
+              "Each bar is one of the twelve countries with the highest share of surveyed firms",
+              "holding a line of credit, under the current filters and Ownership choice. Longer",
+              "bars mean wider access."
+            )
           )
         )
       )
@@ -157,10 +175,13 @@ ui <- function(id) {
       card(
         card_header(icon("venus"), "Gender Gap in Finance Access"),
         card_body(
-          chart_with_download(ns, "gender_gap", height = "400px", title = "Gender Gap in Finance Access"),
-          p(
-            class = "text-muted small mt-2",
-            "Bars compare credit access for female- versus male-owned firms, illustrating gender disparities in financing."
+          chart_with_download(
+            ns, "gender_gap", height = "400px", title = "Gender Gap in Finance Access",
+            description = paste(
+              "Paired bars give the share of firms with a credit line among those with a female",
+              "owner (coral) and without one (teal), in the twelve countries where that gap is",
+              "widest. Leave Ownership on All to see both."
+            )
           ),
           uiOutput(ns("withheld_note"))
         )
@@ -175,10 +196,13 @@ ui <- function(id) {
       card(
         card_header(icon("landmark"), "Collateral Requirements"),
         card_body(
-          chart_with_download(ns, "collateral_chart", height = "350px", title = "Collateral Requirements by Country"),
-          p(
-            class = "text-muted small mt-2",
-            "Box plots summarize collateral requested as a share of loan value, highlighting variability across segments."
+          chart_with_download(
+            ns, "collateral_chart", height = "350px", title = "Collateral Requirements by Country",
+            description = paste(
+              "Ten countries in view where lenders ask for the most collateral, each bar an",
+              "average % of the loan's value. Colors move from green for lower requirements to red",
+              "for higher ones."
+            )
           )
         )
       )
@@ -187,10 +211,13 @@ ui <- function(id) {
       card(
         card_header(icon("clock"), "Loan Processing Time"),
         card_body(
-          chart_with_download(ns, "processing_time", height = "350px", title = "Loan Processing Time by Region"),
-          p(
-            class = "text-muted small mt-2",
-            "Processing time distributions show how quickly banks deliver decisions, indicating procedural efficiency."
+          chart_with_download(
+            ns, "processing_time", height = "350px", title = "Loan Processing Time by Region",
+            description = paste(
+              "Bars give each region's average days to process a loan, over its countries' latest",
+              "surveys, longest first. This chart uses all countries and does not change with the",
+              "filters."
+            )
           )
         )
       )

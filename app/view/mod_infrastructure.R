@@ -17,7 +17,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -27,7 +28,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -79,7 +80,14 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "infra_map", height = "400px", title = "Infrastructure Indicators by Country")
+            map_with_caption(
+              ns, "infra_map", height = "400px", title = "Infrastructure Indicators by Country",
+              description = paste(
+                "Each circle is a country in view, sized by the indicator picked above: outages",
+                "per month, outage hours, or the % of firms with a generator or with water",
+                "shortages. Bigger circles mean higher values; the legend gives the colors."
+              )
+            )
           )
         )
       )
@@ -116,10 +124,13 @@ ui <- function(id) {
       card(
         card_header(icon("chart-bar"), "Infrastructure Quality by Country"),
         card_body(
-          chart_with_download(ns, "infra_bar_chart", height = "450px", title = "Infrastructure Quality by Country"),
-          p(
-            class = "text-muted small mt-2",
-            "Horizontal bars compare the selected infrastructure indicator for the top countries, with higher values signaling greater constraint."
+          chart_with_download(
+            ns, "infra_bar_chart", height = "450px", title = "Infrastructure Quality by Country",
+            description = paste(
+              "Each bar is one of the 15 countries in view with the highest value on the chosen",
+              "indicator, the highest at the top. Colors run from green for lower values to red",
+              "for higher, so red marks the tightest constraint."
+            )
           )
         )
       )
@@ -128,10 +139,13 @@ ui <- function(id) {
       card(
         card_header(icon("chart-pie"), "Power Source Distribution"),
         card_body(
-          chart_with_download(ns, "power_source_pie", height = "450px", title = "Power Source Distribution"),
-          p(
-            class = "text-muted small mt-2",
-            "Slices show how firms split between grid-only power, generators, or mixed sources, highlighting reliance on backups."
+          chart_with_download(
+            ns, "power_source_pie", height = "450px", title = "Power Source Distribution",
+            description = paste(
+              "Slices split firms by power source. Only the generator slice is from the survey",
+              "(average % of firms with a generator in the countries in view); mixed and solar are",
+              "fixed estimates and grid only is the rest."
+            )
           )
         )
       )
@@ -145,10 +159,14 @@ ui <- function(id) {
       card(
         card_header(icon("chart-line"), "Outages vs. Productivity"),
         card_body(
-          chart_with_download(ns, "outage_productivity", height = "350px", title = "Power Outages vs. Capacity Utilization"),
-          p(
-            class = "text-muted small mt-2",
-            "The fitted line illustrates how rising outage frequency relates to declines in capacity utilization."
+          chart_with_download(
+            ns, "outage_productivity", height = "350px",
+            title = "Power Outages vs. Capacity Utilization",
+            description = paste(
+              "Each dot is a country in view, placed by power outages per month (across) and",
+              "capacity utilization (up), and colored green to red as outages rise. The dashed",
+              "line is the fitted trend across those countries."
+            )
           )
         )
       )
@@ -157,10 +175,13 @@ ui <- function(id) {
       card(
         card_header(icon("money-bill-wave"), "Cost of Infrastructure Gaps"),
         card_body(
-          chart_with_download(ns, "cost_chart", height = "350px", title = "Cost of Infrastructure Gaps"),
-          p(
-            class = "text-muted small mt-2",
-            "Bars translate outages into estimated sales losses, showing which regions bear the largest revenue impact."
+          chart_with_download(
+            ns, "cost_chart", height = "350px", title = "Cost of Infrastructure Gaps",
+            description = paste(
+              "Bars give estimated costs of poor infrastructure as a % of annual sales, by cost",
+              "type. They are fixed benchmark figures scaled by the average outages per month in",
+              "the countries in view, not survey answers."
+            )
           )
         )
       )
@@ -173,10 +194,13 @@ ui <- function(id) {
       card(
         card_header(icon("th"), "Regional Infrastructure Heatmap"),
         card_body(
-          chart_with_download(ns, "infra_heatmap", height = "400px", title = "Regional Infrastructure Heatmap"),
-          p(
-            class = "text-muted small mt-2",
-            "The heatmap compares infrastructure indicators across regions and metrics; darker cells flag hotspots needing attention."
+          chart_with_download(
+            ns, "infra_heatmap", height = "400px", title = "Regional Infrastructure Heatmap",
+            description = paste(
+              "Rows are five world regions and columns five infrastructure measures, with cells",
+              "shading from green (lower) to pink (higher). The numbers are fixed sample values",
+              "written into the app, so they do not follow the filters."
+            )
           )
         )
       )

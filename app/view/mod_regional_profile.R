@@ -19,7 +19,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -29,7 +30,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -83,7 +84,15 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "regional_profile_map", height = "400px", title = "Regional Geographic Distribution")
+            map_with_caption(
+              ns, "regional_profile_map", height = "400px",
+              title = "Regional Geographic Distribution",
+              description = paste(
+                "Each circle is a country in the region picked in the sidebar (every country in",
+                "view when none is picked), sized and colored by the map indicator: bigger, darker",
+                "red means higher. Click a circle for its figure."
+              )
+            )
           )
         )
       )
@@ -96,10 +105,14 @@ ui <- function(id) {
         card(
           card_header(icon("chart-pie"), "Business Environment Radar"),
           card_body(
-            chart_with_download(ns, "radar_chart", height = "400px", title = "Business Environment Radar"),
-            p(
-              class = "text-muted small mt-2",
-              "The radar highlights how the selected region scores across infrastructure, finance, governance, capacity, exports, and gender equity relative to a 0–100 scale."
+            chart_with_download(
+              ns, "radar_chart", height = "400px", title = "Business Environment Radar",
+              description = paste(
+                "Each spoke is one area scored 0 to 100 from the average of the region's",
+                "countries, and further out is better. Infrastructure loses 5 points per monthly",
+                "outage, Low Corruption is 100 minus bribery incidence, and export and female",
+                "ownership shares are doubled."
+              )
             )
           )
         )
@@ -126,20 +139,27 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "infra_chart1", height = "300px", title = "Infrastructure Obstacles"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Bars rank which infrastructure services firms in this region flag as biggest obstacles."
+                  chart_with_download(
+                    ns, "infra_chart1", height = "300px", title = "Infrastructure Obstacles",
+                    description = paste(
+                      "Each bar averages the region's countries: outages per month, outage length",
+                      "in hours, and the % of firms with a generator or with water shortages.",
+                      "Units differ, so read each bar on its own; color runs from green (low) to",
+                      "red (high)."
+                    )
                   ),
                   uiOutput(ns("infra_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "infra_chart2", height = "300px", title = "Power Source Distribution"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "The pie shows how firms in this region power operations (grid, generator, mixed)."
+                  chart_with_download(
+                    ns, "infra_chart2", height = "300px", title = "Power Source Distribution",
+                    description = paste(
+                      "Only the Generator Primary slice comes from the survey: the region's",
+                      "average share of firms with a generator. The Grid Only, Mixed and Solar",
+                      "slices are set estimates built around it, not survey figures."
+                    )
                   )
                 )
               )
@@ -147,19 +167,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "infra_chart3", height = "300px", title = "Water & Transport Constraints"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Water and transport constraints for firms in this region."
+                  chart_with_download(
+                    ns, "infra_chart3", height = "300px", title = "Water & Transport Constraints",
+                    description = paste(
+                      "Bars average two measures over the region's countries: the % of firms that",
+                      "faced water shortages and the % that call transport a major obstacle. A",
+                      "taller bar means the problem reaches more firms."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "infra_chart4", height = "300px", title = "Digital Connectivity"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Digital connectivity metrics for firms in this region."
+                  chart_with_download(
+                    ns, "infra_chart4", height = "300px", title = "Digital Connectivity",
+                    description = paste(
+                      "The bar is the average share of firms with their own website across the",
+                      "region's countries, from 0 to 100%. Bars for internet access and email use",
+                      "appear only where the data hold them."
+                    )
                   )
                 )
               )
@@ -172,20 +198,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "finance_chart1", height = "300px", title = "Financial Access Overview"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Financial product uptake across credit and deposit instruments for this region."
+                  chart_with_download(
+                    ns, "finance_chart1", height = "300px", title = "Financial Access Overview",
+                    description = paste(
+                      "Each bar averages the region's countries: the % of firms that hold a bank",
+                      "account, a credit line or an overdraft facility, or that applied for a",
+                      "loan. Taller bars mean wider use."
+                    )
                   ),
                   uiOutput(ns("finance_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "finance_chart2", height = "300px", title = "Collateral Requirements"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "The gauge reports average collateral required for loans in this region."
+                  chart_with_download(
+                    ns, "finance_chart2", height = "300px", title = "Collateral Requirements",
+                    description = paste(
+                      "The dial gives the regional average value of collateral needed for a loan,",
+                      "as a % of the loan amount, on a 0 to 300% scale. Green covers under 100%,",
+                      "amber 100 to 200%, red above 200%."
+                    )
                   )
                 )
               )
@@ -198,20 +230,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Bribery prevalence by transaction type for firms in this region."
+                  chart_with_download(
+                    ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type",
+                    description = paste(
+                      "Two regional averages: the % of firms that call corruption a major obstacle",
+                      "and the % that met at least one bribe request. Bars shade from green toward",
+                      "red as the value rises."
+                    )
                   ),
                   uiOutput(ns("governance_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "gov_chart2", height = "300px", title = "Regulatory Burden"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Management time spent on regulatory tasks in this region."
+                  chart_with_download(
+                    ns, "gov_chart2", height = "300px", title = "Regulatory Burden",
+                    description = paste(
+                      "One bar: the average share of senior managers' time spent dealing with",
+                      "government regulations across the region's countries. A taller bar means",
+                      "more management time goes to red tape."
+                    )
                   )
                 )
               )
@@ -224,20 +262,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "workforce_chart1", height = "300px", title = "Gender Composition"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Gender composition in workforce and ownership for firms in this region."
+                  chart_with_download(
+                    ns, "workforce_chart1", height = "300px", title = "Gender Composition",
+                    description = paste(
+                      "Two regional averages on a 0 to 100% scale: the % of permanent full-time",
+                      "workers who are women and the % of firms with a woman among the owners."
+                    )
                   ),
                   uiOutput(ns("workforce_correlation"))
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "workforce_chart2", height = "300px", title = "Training & Skills"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Workforce quality and training metrics for this region."
+                  chart_with_download(
+                    ns, "workforce_chart2", height = "300px", title = "Training & Skills",
+                    description = paste(
+                      "The dial is 100 minus the regional average % of firms that call an",
+                      "inadequately educated workforce a major obstacle, so higher is better.",
+                      "Bands run red below 40, amber to 70, green above."
+                    )
                   )
                 )
               )
@@ -250,19 +293,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "crime_chart1", height = "300px", title = "Crime & Security Costs"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Crime as obstacle and security costs for firms in this region."
+                  chart_with_download(
+                    ns, "crime_chart1", height = "300px", title = "Crime & Security Costs",
+                    description = paste(
+                      "Two regional averages: the % of firms that see crime, theft and disorder as",
+                      "a major obstacle, and security spending as a % of annual sales. The units",
+                      "differ, so read each bar against its own label."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "crime_chart2", height = "300px", title = "Crime-Related Losses"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Crime-related losses as percentage of sales."
+                  chart_with_download(
+                    ns, "crime_chart2", height = "300px", title = "Crime-Related Losses",
+                    description = paste(
+                      "The dial gives losses from theft and vandalism as a % of annual sales,",
+                      "averaged over the region's countries, on a 0 to 10% scale. Green runs to",
+                      "2%, amber to 5% and red beyond."
+                    )
                   )
                 )
               )
@@ -275,19 +324,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_download(ns, "performance_chart1", height = "300px", title = "Operational Performance"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Operational performance metrics for firms in this region."
+                  chart_with_download(
+                    ns, "performance_chart1", height = "300px", title = "Operational Performance",
+                    description = paste(
+                      "The dial is average capacity utilization across the region's countries:",
+                      "output as a % of what firms could produce with their current equipment and",
+                      "staff. Bands run red below 50%, amber to 75%, green above."
+                    )
                   )
                 )
               ),
               column(6,
                 tagList(
-                  chart_with_download(ns, "performance_chart2", height = "300px", title = "Export Orientation"),
-                  p(
-                    class = "text-muted small mt-2",
-                    "Export orientation of firms in this region."
+                  chart_with_download(
+                    ns, "performance_chart2", height = "300px", title = "Export Orientation",
+                    description = paste(
+                      "The dial is the average % of firms that export, directly or indirectly,",
+                      "across the region's countries. Bands run red below 20%, amber to 50% and",
+                      "green above, on a 0 to 100% scale."
+                    )
                   ),
                   uiOutput(ns("performance_correlation"))
                 )
@@ -299,10 +354,13 @@ ui <- function(id) {
             title = "Country Distribution",
             icon = icon("flag"),
             tagList(
-              chart_with_download(ns, "country_dist", height = "400px", title = "Country Distribution"),
-              p(
-                class = "text-muted small mt-2",
-                "Shows the distribution of surveyed firms across countries within this region."
+              chart_with_download(
+                ns, "country_dist", height = "400px", title = "Country Distribution",
+                description = paste(
+                  "Each bar is a country in the region, its height the number of firms surveyed",
+                  "there, sorted from most to fewest. Short bars flag countries whose figures rest",
+                  "on small samples."
+                )
               )
             )
           )

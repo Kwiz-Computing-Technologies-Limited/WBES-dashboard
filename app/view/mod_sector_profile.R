@@ -18,12 +18,13 @@ box::use(
 )
 
 # Helper function to create chart container with caption
-chart_with_caption <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_caption <- function(ns, output_id, height = "400px", title = NULL,
+                               description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -77,7 +78,14 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "sector_profile_map", height = "400px", title = "Sector Geographic Distribution")
+            map_with_caption(
+              ns, "sector_profile_map", height = "400px", title = "Sector Geographic Distribution",
+              description = paste(
+                "Circles sit on the surveyed countries, sized and colored by the indicator chosen",
+                "above for the sector picked in the sidebar: bigger, darker red circles mean",
+                "higher values."
+              )
+            )
           )
         )
       )
@@ -90,7 +98,15 @@ ui <- function(id) {
         card(
           card_header(icon("chart-pie"), "Business Environment Radar"),
           card_body(
-            chart_with_caption(ns, "radar_chart", height = "400px", title = "Business Environment Radar")
+            chart_with_caption(
+              ns, "radar_chart", height = "400px", title = "Business Environment Radar",
+              description = paste(
+                "Each spoke scores one indicator from 0 to 100 for the chosen sector, further out",
+                "being better. Infrastructure loses 5 points per monthly outage, low corruption is",
+                "100 minus bribery incidence, and the export and gender spokes double the raw",
+                "share."
+              )
+            )
           )
         )
       ),
@@ -116,20 +132,48 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_caption(ns, "infra_chart1", height = "300px", title = "Infrastructure Obstacles"),
+                  chart_with_caption(
+                    ns, "infra_chart1", height = "300px", title = "Infrastructure Obstacles",
+                    description = paste(
+                      "Four bars give the sector's average power outages per month, outage length",
+                      "in hours, and shares of firms with a generator or short of water (%). Green",
+                      "to red colors follow the value; the units differ, so read each bar alone."
+                    )
+                  ),
                   uiOutput(ns("infra_correlation"))
                 )
               ),
               column(6,
-                chart_with_caption(ns, "infra_chart2", height = "300px", title = "Power Source Distribution")
+                chart_with_caption(
+                  ns, "infra_chart2", height = "300px", title = "Power Source Distribution",
+                  description = paste(
+                    "Only the generator slice comes from the survey, sized by the sector's share",
+                    "of firms with a generator. The mixed and solar slices are fixed values and",
+                    "grid only fills the rest, so treat the split as a rough guide."
+                  )
+                )
               )
             ),
             fluidRow(
               column(6,
-                chart_with_caption(ns, "infra_chart3", height = "300px", title = "Water & Transport Constraints")
+                chart_with_caption(
+                  ns, "infra_chart3", height = "300px", title = "Water & Transport Constraints",
+                  description = paste(
+                    "Both bars are in % of firms for the sector picked in the sidebar: one counts",
+                    "firms hit by water shortages, the other firms that rate transport as a major",
+                    "obstacle."
+                  )
+                )
               ),
               column(6,
-                chart_with_caption(ns, "infra_chart4", height = "300px", title = "Digital Connectivity")
+                chart_with_caption(
+                  ns, "infra_chart4", height = "300px", title = "Digital Connectivity",
+                  description = paste(
+                    "Each bar is the share of the sector's firms (0 to 100%) using a digital tool:",
+                    "internet access, their own website or email, shown only where the data",
+                    "records it."
+                  )
+                )
               )
             )
           ),
@@ -140,12 +184,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_caption(ns, "finance_chart1", height = "300px", title = "Financial Access Overview"),
+                  chart_with_caption(
+                    ns, "finance_chart1", height = "300px", title = "Financial Access Overview",
+                    description = paste(
+                      "Each bar is the share of the sector's firms, from 0 to 100%, that hold a",
+                      "bank account, a credit line or an overdraft, or that applied for a loan."
+                    )
+                  ),
                   uiOutput(ns("finance_correlation"))
                 )
               ),
               column(6,
-                chart_with_caption(ns, "finance_chart2", height = "300px", title = "Collateral Requirements")
+                chart_with_caption(
+                  ns, "finance_chart2", height = "300px", title = "Collateral Requirements",
+                  description = paste(
+                    "The gauge gives the average collateral demanded for a loan, as a % of the",
+                    "loan's value, on a 0 to 300% dial: green up to 100%, orange to 200% and red",
+                    "beyond."
+                  )
+                )
               )
             )
           ),
@@ -156,12 +213,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_caption(ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type"),
+                  chart_with_caption(
+                    ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type",
+                    description = paste(
+                      "Two bars for the sector: the share of firms naming corruption as a major",
+                      "obstacle and the share that met at least one bribe request (%). Bars shift",
+                      "from green to red as the share rises."
+                    )
+                  ),
                   uiOutput(ns("governance_correlation"))
                 )
               ),
               column(6,
-                chart_with_caption(ns, "gov_chart2", height = "300px", title = "Regulatory Burden")
+                chart_with_caption(
+                  ns, "gov_chart2", height = "300px", title = "Regulatory Burden",
+                  description = paste(
+                    "The single bar is the average share of senior managers' time spent dealing",
+                    "with government regulations, in % of their working time, for the sector",
+                    "picked in the sidebar."
+                  )
+                )
               )
             )
           ),
@@ -172,12 +243,26 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_caption(ns, "workforce_chart1", height = "300px", title = "Gender Composition"),
+                  chart_with_caption(
+                    ns, "workforce_chart1", height = "300px", title = "Gender Composition",
+                    description = paste(
+                      "One bar is the share of permanent full-time workers who are women, the",
+                      "other the share of firms with at least one woman among the owners, both",
+                      "from 0 to 100%."
+                    )
+                  ),
                   uiOutput(ns("workforce_correlation"))
                 )
               ),
               column(6,
-                chart_with_caption(ns, "workforce_chart2", height = "300px", title = "Training & Skills")
+                chart_with_caption(
+                  ns, "workforce_chart2", height = "300px", title = "Training & Skills",
+                  description = paste(
+                    "The gauge reads 100 minus the share of firms that call an inadequately",
+                    "educated workforce a major obstacle, so higher is better: red below 40,",
+                    "orange to 70, green above."
+                  )
+                )
               )
             )
           ),
@@ -188,12 +273,25 @@ ui <- function(id) {
             fluidRow(
               column(6,
                 tagList(
-                  chart_with_caption(ns, "crime_chart1", height = "300px", title = "Crime & Security Costs"),
+                  chart_with_caption(
+                    ns, "crime_chart1", height = "300px", title = "Crime & Security Costs",
+                    description = paste(
+                      "Two bars in different units: the share of firms that call crime, theft and",
+                      "disorder a major obstacle (% of firms) and the sector's spending on",
+                      "security as a % of annual sales."
+                    )
+                  ),
                   uiOutput(ns("crime_correlation"))
                 )
               ),
               column(6,
-                chart_with_caption(ns, "crime_chart2", height = "300px", title = "Crime-Related Losses")
+                chart_with_caption(
+                  ns, "crime_chart2", height = "300px", title = "Crime-Related Losses",
+                  description = paste(
+                    "The gauge shows losses from theft and vandalism as a % of annual sales, on a",
+                    "0 to 10% dial: green under 2%, orange from 2 to 5% and red above 5%."
+                  )
+                )
               )
             )
           ),
@@ -203,11 +301,24 @@ ui <- function(id) {
             icon = icon("chart-line"),
             fluidRow(
               column(6,
-                chart_with_caption(ns, "performance_chart1", height = "300px", title = "Operational Performance")
+                chart_with_caption(
+                  ns, "performance_chart1", height = "300px", title = "Operational Performance",
+                  description = paste(
+                    "Average capacity utilization, the output firms produce as a % of the most",
+                    "they could with their current means, on a dial that is red below 50%, orange",
+                    "to 75% and green above."
+                  )
+                )
               ),
               column(6,
                 tagList(
-                  chart_with_caption(ns, "performance_chart2", height = "300px", title = "Export Orientation"),
+                  chart_with_caption(
+                    ns, "performance_chart2", height = "300px", title = "Export Orientation",
+                    description = paste(
+                      "The gauge gives the share of the sector's firms that export, from 0 to",
+                      "100%: red under 20%, orange from 20 to 50% and green above 50%."
+                    )
+                  ),
                   uiOutput(ns("performance_correlation"))
                 )
               )
@@ -217,7 +328,13 @@ ui <- function(id) {
           nav_panel(
             title = "Country Distribution",
             icon = icon("globe"),
-            chart_with_caption(ns, "country_dist", height = "400px", title = "Country Distribution")
+            chart_with_caption(
+              ns, "country_dist", height = "400px", title = "Country Distribution",
+              description = paste(
+                "Each bar is one of the 15 countries with the most surveyed firms in the sector",
+                "picked in the sidebar, sorted tallest first; its height is the number of firms."
+              )
+            )
           )
         )
       )

@@ -24,7 +24,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -34,7 +35,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -206,7 +207,14 @@ ui <- function(id) {
               )
             ),
             fluidRow(
-              column(12, chart_with_download(ns, "overview_heatmap", height = "500px"))
+              column(12, chart_with_download(
+                ns, "overview_heatmap", height = "500px",
+                description = paste(
+                  "Each row is a firm size picked above and each column a key indicator, averaged",
+                  "over the countries in view; cells shade from teal (low) through sand to red",
+                  "(high). Units differ but share one scale, so compare cells within a column."
+                )
+              ))
             ),
             fluidRow(class = "mt-3", column(12, uiOutput(ns("overview_stats")))),
             fluidRow(class = "mt-4", column(12, table_with_download(ns, "overview_table")))
@@ -224,20 +232,56 @@ ui <- function(id) {
             ),
             fluidRow(
               column(8,
-                chart_with_download(ns, "infra_comparison"),
+                chart_with_download(
+                  ns, "infra_comparison",
+                  description = paste(
+                    "One panel per infrastructure measure (outages per month, outage hours,",
+                    "generator use, electricity obstacle), with a bar per firm size averaged over",
+                    "the countries in view. Chart Type gives radars or a heatmap; Group By splits",
+                    "the bars by group."
+                  )
+                ),
                 uiOutput(ns("infra_stats"))
               ),
-              column(4, chart_with_download(ns, "infra_radar"))
+              column(4, chart_with_download(
+                ns, "infra_radar",
+                description = paste(
+                  "Each colored shape is a firm size and each spoke an infrastructure indicator;",
+                  "points further out mean higher values. Outages, hours and percentages share one",
+                  "scale, so compare shapes along a spoke."
+                )
+              ))
             ),
             fluidRow(
               class = "mt-3",
               column(4, selectInput(ns("infra_map_indicator"), "Map Indicator",
                 choices = c("Power Outages/Month" = "power_outages_per_month", "Outage Duration (hrs)" = "avg_outage_duration_hrs", "Generator Usage (%)" = "firms_with_generator_pct"))),
-              column(12, map_with_caption(ns, "infra_map"))
+              column(12, map_with_caption(
+                ns, "infra_map",
+                description = paste(
+                  "Each circle is a country in view for the firm sizes picked, sized and colored",
+                  "by the outage or generator measure chosen above. Bigger, darker circles mean",
+                  "more outages, longer outages or wider generator use."
+                )
+              ))
             ),
             fluidRow(class = "mt-3",
-              column(6, chart_with_download(ns, "infra_outage_impact", height = "350px")),
-              column(6, chart_with_download(ns, "infra_generator_correlation", height = "350px"))
+              column(6, chart_with_download(
+                ns, "infra_outage_impact", height = "350px",
+                description = paste(
+                  "Each dot is a firm size, placed by average power outages per month and capacity",
+                  "utilization (%); with Group By set, shapes mark the group. A dashed line",
+                  "falling to the right means more outages go with lower capacity use."
+                )
+              )),
+              column(6, chart_with_download(
+                ns, "infra_generator_correlation", height = "350px",
+                description = paste(
+                  "Dots are firm sizes, colored by size, with outages per month across and the",
+                  "share of firms with a generator up. A dashed trend line rising to the right",
+                  "means generator use climbs where outages are more frequent."
+                )
+              ))
             ),
             fluidRow(class = "mt-3", column(12, card(card_header(icon("lightbulb"), " Infrastructure Insights"), card_body(uiOutput(ns("infra_insights"))))))
           ),
@@ -254,20 +298,55 @@ ui <- function(id) {
             ),
             fluidRow(
               column(8,
-                chart_with_download(ns, "finance_comparison"),
+                chart_with_download(
+                  ns, "finance_comparison",
+                  description = paste(
+                    "Bars per firm size on four finance measures (%): credit line, bank account,",
+                    "loan rejection and collateral required, averaged over the countries in view.",
+                    "Chart Type and Group By switch to radars, a heatmap or bars split by group."
+                  )
+                ),
                 uiOutput(ns("finance_stats"))
               ),
-              column(4, chart_with_download(ns, "finance_radar"))
+              column(4, chart_with_download(
+                ns, "finance_radar",
+                description = paste(
+                  "One shape per firm size over four finance spokes; the further out a point, the",
+                  "higher that share. Reaching further on credit line and bank account means",
+                  "better access, on rejection and collateral a heavier burden."
+                )
+              ))
             ),
             fluidRow(
               class = "mt-3",
               column(4, selectInput(ns("finance_map_indicator"), "Map Indicator",
                 choices = c("Credit Access (%)" = "firms_with_credit_line_pct", "Bank Account (%)" = "firms_with_bank_account_pct", "Collateral Required (%)" = "collateral_required_pct"))),
-              column(12, map_with_caption(ns, "finance_map"))
+              column(12, map_with_caption(
+                ns, "finance_map",
+                description = paste(
+                  "Circles mark countries for the selected firm sizes, with size and shade",
+                  "following the finance indicator picked above (credit line, bank account or",
+                  "collateral, %). Larger, deeper colored circles mean higher shares."
+                )
+              ))
             ),
             fluidRow(class = "mt-3",
-              column(6, chart_with_download(ns, "finance_access_gap", height = "350px")),
-              column(6, chart_with_download(ns, "finance_collateral_burden", height = "350px"))
+              column(6, chart_with_download(
+                ns, "finance_access_gap", height = "350px",
+                description = paste(
+                  "Each colored dot is a firm size: share of firms with a credit line across, loan",
+                  "rejection rate up, both in %. The dashed trend line shows whether wider credit",
+                  "access goes with fewer or more rejections."
+                )
+              )),
+              column(6, chart_with_download(
+                ns, "finance_collateral_burden", height = "350px",
+                description = paste(
+                  "Collateral required (%) runs across and credit line access (%) up, with one dot",
+                  "per firm size averaged over the countries in view. A dashed line falling to the",
+                  "right means heavier collateral demands go with less credit."
+                )
+              ))
             ),
             fluidRow(class = "mt-3", column(12, card(card_header(icon("lightbulb"), " Finance Insights"), card_body(uiOutput(ns("finance_insights"))))))
           ),
@@ -283,20 +362,56 @@ ui <- function(id) {
             ),
             fluidRow(
               column(8,
-                chart_with_download(ns, "governance_comparison"),
+                chart_with_download(
+                  ns, "governance_comparison",
+                  description = paste(
+                    "Each panel compares firm sizes on one governance measure (%): bribery",
+                    "incidence, corruption as an obstacle, management time on regulations,",
+                    "averaged over the countries in view. Chart Type offers radars or a heatmap;",
+                    "Group By splits by group."
+                  )
+                ),
                 uiOutput(ns("governance_stats"))
               ),
-              column(4, chart_with_download(ns, "governance_radar"))
+              column(4, chart_with_download(
+                ns, "governance_radar",
+                description = paste(
+                  "Three spokes for bribery, corruption obstacle and management time on",
+                  "regulations (%), with a colored shape for each firm size. A point further from",
+                  "the center means more of that problem for firms of that size."
+                )
+              ))
             ),
             fluidRow(
               class = "mt-3",
               column(4, selectInput(ns("governance_map_indicator"), "Map Indicator",
                 choices = c("Bribery Incidence (%)" = "bribery_incidence_pct", "Corruption Obstacle (%)" = "corruption_obstacle_pct"))),
-              column(12, map_with_caption(ns, "governance_map"))
+              column(12, map_with_caption(
+                ns, "governance_map",
+                description = paste(
+                  "Each country is a circle whose size and color grow with bribery incidence or",
+                  "the corruption obstacle share, as picked above. Click a circle for its value;",
+                  "only countries for the chosen firm sizes appear."
+                )
+              ))
             ),
             fluidRow(class = "mt-3",
-              column(6, chart_with_download(ns, "governance_bribery_vs_corruption", height = "350px")),
-              column(6, chart_with_download(ns, "governance_regulatory_burden", height = "350px"))
+              column(6, chart_with_download(
+                ns, "governance_bribery_vs_corruption", height = "350px",
+                description = paste(
+                  "One dot per firm size, placed by bribery incidence and by the share of firms",
+                  "naming corruption as an obstacle (%). A trend line rising to the right means",
+                  "sizes facing more bribe requests also rate corruption a bigger problem."
+                )
+              )),
+              column(6, chart_with_download(
+                ns, "governance_regulatory_burden", height = "350px",
+                description = paste(
+                  "Each dot is a firm size, with management time spent on regulations across and",
+                  "the corruption obstacle share up (%). When the time data is missing, the chart",
+                  "plots bribery incidence against capacity utilization instead."
+                )
+              ))
             ),
             fluidRow(class = "mt-3", column(12, card(card_header(icon("lightbulb"), " Governance Insights"), card_body(uiOutput(ns("governance_insights"))))))
           ),
@@ -312,20 +427,55 @@ ui <- function(id) {
             ),
             fluidRow(
               column(8,
-                chart_with_download(ns, "workforce_comparison"),
+                chart_with_download(
+                  ns, "workforce_comparison",
+                  description = paste(
+                    "Female ownership, female workers and workforce obstacle (%) each get a panel",
+                    "with a bar per firm size, averaged over the countries in view. Taller bars",
+                    "mean higher shares; Chart Type and Group By offer other layouts."
+                  )
+                ),
                 uiOutput(ns("workforce_stats"))
               ),
-              column(4, chart_with_download(ns, "workforce_radar"))
+              column(4, chart_with_download(
+                ns, "workforce_radar",
+                description = paste(
+                  "Each firm size draws a shape across three spokes: female ownership, female",
+                  "workers and workforce obstacle (%). Further out means a higher share, so a",
+                  "wider shape on the gender spokes means more women involved."
+                )
+              ))
             ),
             fluidRow(
               class = "mt-3",
               column(4, selectInput(ns("workforce_map_indicator"), "Map Indicator",
                 choices = c("Female Ownership (%)" = "female_ownership_pct", "Female Workers (%)" = "female_workers_pct"))),
-              column(12, map_with_caption(ns, "workforce_map"))
+              column(12, map_with_caption(
+                ns, "workforce_map",
+                description = paste(
+                  "Circles sized and shaded by female ownership or female workers (%), whichever",
+                  "is picked above, one per country in view for the chosen firm sizes. Darker,",
+                  "larger circles mean women hold a bigger share."
+                )
+              ))
             ),
             fluidRow(class = "mt-3",
-              column(6, chart_with_download(ns, "workforce_gender_gap", height = "350px")),
-              column(6, chart_with_download(ns, "workforce_obstacle_correlation", height = "350px"))
+              column(6, chart_with_download(
+                ns, "workforce_gender_gap", height = "350px",
+                description = paste(
+                  "Each dot is a firm size, with female ownership (% of firms) across and female",
+                  "workers (% of the workforce) up. A rising dashed line means more female",
+                  "ownership goes with more female workers."
+                )
+              )),
+              column(6, chart_with_download(
+                ns, "workforce_obstacle_correlation", height = "350px",
+                description = paste(
+                  "Dots are firm sizes, placed by the share of firms naming workforce as an",
+                  "obstacle and by capacity utilization (%). If the dashed trend falls to the",
+                  "right, sizes with bigger labor problems use less of their capacity."
+                )
+              ))
             ),
             fluidRow(class = "mt-3", column(12, card(card_header(icon("lightbulb"), " Workforce Insights"), card_body(uiOutput(ns("workforce_insights"))))))
           ),
@@ -342,20 +492,55 @@ ui <- function(id) {
             ),
             fluidRow(
               column(8,
-                chart_with_download(ns, "performance_comparison"),
+                chart_with_download(
+                  ns, "performance_comparison",
+                  description = paste(
+                    "Bars by firm size for capacity utilization, exporting firms, export share of",
+                    "sales and sales growth (%), one panel each, averaged over the countries in",
+                    "view. Chart Type swaps in radars or a heatmap; Group By splits the bars."
+                  )
+                ),
                 uiOutput(ns("performance_stats"))
               ),
-              column(4, chart_with_download(ns, "performance_radar"))
+              column(4, chart_with_download(
+                ns, "performance_radar",
+                description = paste(
+                  "Each spoke is a performance measure (capacity use, exporting firms, export",
+                  "share, sales growth) and each colored shape a firm size. Points further out",
+                  "mean higher percentages; all spokes use one scale."
+                )
+              ))
             ),
             fluidRow(
               class = "mt-3",
               column(4, selectInput(ns("performance_map_indicator"), "Map Indicator",
                 choices = c("Capacity Utilization (%)" = "capacity_utilization_pct", "Export Firms (%)" = "export_firms_pct"))),
-              column(12, map_with_caption(ns, "performance_map"))
+              column(12, map_with_caption(
+                ns, "performance_map",
+                description = paste(
+                  "One circle per country, scaled and colored by capacity utilization or the share",
+                  "of exporting firms, as chosen above. The bigger and darker the circle, the",
+                  "higher the value; click it for the figure."
+                )
+              ))
             ),
             fluidRow(class = "mt-3",
-              column(6, chart_with_download(ns, "performance_capacity_vs_exports", height = "350px")),
-              column(6, chart_with_download(ns, "performance_growth_distribution", height = "350px"))
+              column(6, chart_with_download(
+                ns, "performance_capacity_vs_exports", height = "350px",
+                description = paste(
+                  "Each dot is a firm size, colored by size and shaped by group when Group By is",
+                  "set: capacity utilization (%) across, share of exporting firms up. A rising",
+                  "dashed line means busier sizes also export more."
+                )
+              )),
+              column(6, chart_with_download(
+                ns, "performance_growth_distribution", height = "350px",
+                description = paste(
+                  "Each bar is a firm size's average annual sales growth (%) across the countries",
+                  "in view, with its value on top. With Group By set, each size gets one bar per",
+                  "region, sector or income group."
+                )
+              ))
             ),
             fluidRow(class = "mt-3", column(12, card(card_header(icon("lightbulb"), " Performance Insights"), card_body(uiOutput(ns("performance_insights"))))))
           ),
@@ -370,20 +555,55 @@ ui <- function(id) {
             ),
             fluidRow(
               column(8,
-                chart_with_download(ns, "crime_comparison"),
+                chart_with_download(
+                  ns, "crime_comparison",
+                  description = paste(
+                    "Two panels, crime as an obstacle (% of firms) and security costs (% of",
+                    "sales), with a bar per firm size averaged over the countries in view. Chart",
+                    "Type turns them into radars or a heatmap; Group By adds a bar per group."
+                  )
+                ),
                 uiOutput(ns("crime_stats"))
               ),
-              column(4, chart_with_download(ns, "crime_radar"))
+              column(4, chart_with_download(
+                ns, "crime_radar",
+                description = paste(
+                  "Each firm size is a colored shape on two spokes, crime as an obstacle (% of",
+                  "firms) and security costs (% of sales). The further out a point sits, the",
+                  "higher that value for firms of that size."
+                )
+              ))
             ),
             fluidRow(
               class = "mt-3",
               column(4, selectInput(ns("crime_map_indicator"), "Map Indicator",
                 choices = c("Crime Obstacle (%)" = "crime_obstacle_pct", "Security Costs (% Sales)" = "security_costs_pct"))),
-              column(12, map_with_caption(ns, "crime_map"))
+              column(12, map_with_caption(
+                ns, "crime_map",
+                description = paste(
+                  "Each circle is a country, growing and darkening with the crime obstacle share",
+                  "or security costs as a % of sales, per the picker above. Hover for the country",
+                  "name, click for its value."
+                )
+              ))
             ),
             fluidRow(class = "mt-3",
-              column(6, chart_with_download(ns, "crime_vs_security_cost", height = "350px")),
-              column(6, chart_with_download(ns, "crime_impact_performance", height = "350px"))
+              column(6, chart_with_download(
+                ns, "crime_vs_security_cost", height = "350px",
+                description = paste(
+                  "One dot per firm size: crime as an obstacle (% of firms) across, security costs",
+                  "(% of sales) up. A dashed line rising to the right means sizes more troubled by",
+                  "crime also spend more on security."
+                )
+              )),
+              column(6, chart_with_download(
+                ns, "crime_impact_performance", height = "350px",
+                description = paste(
+                  "Each firm size is a dot placed by the crime obstacle share and by capacity",
+                  "utilization (%), averaged over the countries in view. A dashed line sloping",
+                  "down means crime goes with lower capacity use."
+                )
+              ))
             ),
             fluidRow(class = "mt-3", column(12, card(card_header(icon("lightbulb"), " Crime Insights"), card_body(uiOutput(ns("crime_insights"))))))
           )

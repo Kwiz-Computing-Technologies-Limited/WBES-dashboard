@@ -15,11 +15,12 @@ box::use(
 )
 
 # Helper function to create chart with caption
-chart_with_caption <- function(ns, output_id, height = "350px", title = NULL) {
+chart_with_caption <- function(ns, output_id, height = "350px", title = NULL,
+                               description = NULL) {
   div(
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -109,10 +110,12 @@ ui <- function(id) {
         card(
           card_header(icon("chart-pie"), "Data Completeness by Indicator"),
           card_body(
-            chart_with_caption(ns, "completeness_chart", height = "350px", title = "Indicator Data Completeness"),
-            p(
-              class = "text-muted small mt-2",
-              "Bars show the share of non-missing responses for each key indicator so you can judge reliability before analysis."
+            chart_with_caption(
+              ns, "completeness_chart", height = "350px", title = "Indicator Data Completeness",
+              description = paste(
+                "Each bar is the share of countries in the latest survey data that have a value for",
+                "this indicator. Shorter, redder bars mark indicators with more gaps."
+              )
             )
           )
         )
@@ -121,10 +124,12 @@ ui <- function(id) {
         card(
           card_header(icon("globe-africa"), "Completeness by Region"),
           card_body(
-            chart_with_caption(ns, "regional_completeness", height = "350px", title = "Regional Data Completeness"),
-            p(
-              class = "text-muted small mt-2",
-              "Regional completeness highlights where survey coverage is thinner, guiding cautious interpretation."
+            chart_with_caption(
+              ns, "regional_completeness", height = "350px", title = "Regional Data Completeness",
+              description = paste(
+                "Each bar is the share of a region's countries with values for four key indicators",
+                "(outages, credit, bribery, capacity use), averaged; n is its number of countries."
+              )
             )
           )
         )

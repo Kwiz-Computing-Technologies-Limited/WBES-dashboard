@@ -17,7 +17,8 @@ box::use(
 )
 
 # Helper function to create chart container with download button and caption
-chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
+chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
+                                description = NULL) {
   div(
     class = "position-relative",
     if (!is.null(title)) h4(title, class = "text-primary-teal mb-2"),
@@ -27,7 +28,7 @@ chart_with_download <- function(ns, output_id, height = "400px", title = NULL) {
       chart_download_button(ns(output_id))
     ),
     plotlyOutput(ns(output_id), height = height),
-    create_chart_caption(output_id)
+    create_chart_caption(output_id, description)
   )
 }
 
@@ -68,7 +69,14 @@ ui <- function(id) {
                 )
               )
             ),
-            map_with_caption(ns, "crime_map", height = "400px", title = "Crime & Security Indicators by Country")
+            map_with_caption(
+              ns, "crime_map", height = "400px", title = "Crime & Security Indicators by Country",
+              description = paste(
+                "Each circle is a country in view, sized by the indicator chosen above: crime as a",
+                "major obstacle (% of firms) or security costs (% of sales). Bigger circles mean",
+                "higher values; match colors to the legend."
+              )
+            )
           )
         )
       )
@@ -99,10 +107,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-bar"), " Security Indicators by Country"),
           card_body(
-            chart_with_download(ns, "bar_chart", height = "450px", title = "Security Indicators by Country"),
-            p(
-              class = "text-muted small mt-2",
-              "Bars benchmark crime-related obstacles or security costs by country, surfacing the highest-risk environments."
+            chart_with_download(
+              ns, "bar_chart", height = "450px", title = "Security Indicators by Country",
+              description = paste(
+                "Each bar is a country's figure for the Indicator picker: crime as a major",
+                "obstacle (% of firms) or security costs (% of sales). The 20 highest or lowest",
+                "show, per Sort By, colored from green (low) to red (high)."
+              )
             )
           )
         )
@@ -111,10 +122,13 @@ ui <- function(id) {
         card(
           card_header(icon("globe-africa"), " Regional Security Overview"),
           card_body(
-            chart_with_download(ns, "regional_chart", height = "450px", title = "Regional Security Overview"),
-            p(
-              class = "text-muted small mt-2",
-              "Regional averages reveal how security pressures vary across geographies, contextualizing country performance."
+            chart_with_download(
+              ns, "regional_chart", height = "450px", title = "Regional Security Overview",
+              description = paste(
+                "Each bar is a region's Security Risk Index: 70% weight on the share of firms",
+                "naming crime a major obstacle, 30% on security costs (% of sales) times 10. It",
+                "covers all surveyed firms and ignores the sidebar filters."
+              )
             )
           )
         )
@@ -128,10 +142,13 @@ ui <- function(id) {
         card(
           card_header(icon("project-diagram"), " Crime vs. Business Performance"),
           card_body(
-            chart_with_download(ns, "crime_performance", height = "350px", title = "Crime vs. Business Performance"),
-            p(
-              class = "text-muted small mt-2",
-              "Scatter points show how crime obstacles relate to operational performance, signaling whether insecurity dampens output."
+            chart_with_download(
+              ns, "crime_performance", height = "350px", title = "Crime vs. Business Performance",
+              description = paste(
+                "Each dot is a country in view: crime as a major obstacle (% of firms) across,",
+                "capacity utilization (%) up, redder for more crime. A dashed trend line falling",
+                "to the right means more crime goes with less capacity used."
+              )
             )
           )
         )
@@ -145,10 +162,13 @@ ui <- function(id) {
         card(
           card_header(icon("layer-group"), " Security by Firm Size"),
           card_body(
-            chart_with_download(ns, "firm_size_security", height = "350px", title = "Security by Firm Size"),
-            p(
-              class = "text-muted small mt-2",
-              "Box plots summarize crime and security costs across firm sizes, highlighting risk dispersion."
+            chart_with_download(
+              ns, "firm_size_security", height = "350px", title = "Security by Firm Size",
+              description = paste(
+                "Per firm-size group of countries in view, red boxes show crime as a major",
+                "obstacle (% of firms), orange boxes security costs (% of sales) times 10. A box",
+                "holds the middle half of countries; its inner line is the median."
+              )
             )
           )
         )
@@ -157,10 +177,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-area"), " Crime Impact Matrix"),
           card_body(
-            chart_with_download(ns, "impact_matrix", height = "350px", title = "Crime Impact Matrix"),
-            p(
-              class = "text-muted small mt-2",
-              "Matrix cells combine crime prevalence and severity to pinpoint the most disruptive contexts."
+            chart_with_download(
+              ns, "impact_matrix", height = "350px", title = "Crime Impact Matrix",
+              description = paste(
+                "Each dot is a country in view, colored by region: crime as a major obstacle (% of",
+                "firms) across, security costs (% of sales) up. A rising dashed trend line means",
+                "firms facing more crime tend to spend more on security."
+              )
             )
           )
         )
@@ -174,10 +197,13 @@ ui <- function(id) {
         card(
           card_header(icon("balance-scale"), " Crime vs. Corruption"),
           card_body(
-            chart_with_download(ns, "crime_corruption", height = "350px", title = "Crime vs. Corruption"),
-            p(
-              class = "text-muted small mt-2",
-              "Scatter compares security risks with corruption incidence to see how governance and crime challenges overlap."
+            chart_with_download(
+              ns, "crime_corruption", height = "350px", title = "Crime vs. Corruption",
+              description = paste(
+                "Dots are countries colored by region, with corruption as an obstacle (% of firms)",
+                "across and crime as an obstacle (% of firms) up. A dashed trend line rising to",
+                "the right means the two problems tend to appear together."
+              )
             )
           )
         )
@@ -186,10 +212,13 @@ ui <- function(id) {
         card(
           card_header(icon("chart-pie"), " Risk Distribution"),
           card_body(
-            chart_with_download(ns, "risk_distribution", height = "350px", title = "Risk Distribution"),
-            p(
-              class = "text-muted small mt-2",
-              "The pie segments firms by reported risk level, providing a quick view of how pervasive security threats are."
+            chart_with_download(
+              ns, "risk_distribution", height = "350px", title = "Risk Distribution",
+              description = paste(
+                "Each slice is the share of countries in view in one crime risk band, set by the",
+                "share of firms naming crime a major obstacle: high above 30%, medium above 15% up",
+                "to 30%, low 15% or less."
+              )
             )
           )
         )
