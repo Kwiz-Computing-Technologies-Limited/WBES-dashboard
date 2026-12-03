@@ -1,6 +1,6 @@
-# Deploying the WBES dashboard (Google Cloud Run)
+# Deploying the WBES dashboard
 
-Live service: **https://wbes-dashboard-156769318979.us-central1.run.app**
+Live service: **https://wbes.kwizresearch.com** (Modal, see below). The Cloud Run service below stopped when Google Cloud billing was switched off; its notes are kept for a return to Cloud Run.
 
 | | |
 |---|---|
@@ -10,6 +10,34 @@ Live service: **https://wbes-dashboard-156769318979.us-central1.run.app**
 | Image repo | `us-central1-docker.pkg.dev/fit-asset-476910-t5/kct-services/wbes-dashboard` |
 | Resources | 2 GiB memory, 2 vCPU, CPU boost, scale 0–4 |
 | Microdata bucket | `gs://fit-asset-476910-t5-wbes-data/processed.parquet` (private) |
+
+## Modal (current host, wbes.kwizresearch.com)
+
+Since 2 Dec 2026 the dashboard runs on Modal in KCT's workspace (app
+`wbes-dashboard`, environment `main`), because Cloud Run stopped when billing
+was switched off on the Google Cloud project. The public address
+**https://wbes.kwizresearch.com** is a Cloudflare Worker (`wbes-proxy`) in front
+of the Modal URL `https://jean4hit--wbes-dashboard-serve.us-east.modal.run`.
+
+```bash
+# from the repository root, with data/processed/processed.parquet present locally
+modal deploy deploy/modal/wbes_modal.py
+```
+
+- The image is built from this repository's `Dockerfile` with the
+  `.gcloudignore` upload rules, so Modal and Cloud Run ship the same files.
+  The git-ignored firm-level `processed.parquet` is baked into the private
+  image when it is on the deploying machine (full mode); set
+  `WBES_DATA_MODE=aggregated` in the shell to deploy the public aggregated mode.
+- **Cost:** one container (1 CPU, 2 GiB) at most, scaling to zero five minutes
+  after the last visitor (`WBES_MODAL_SCALEDOWN`, seconds). About USD 0.06 per
+  hour while someone is using it, nothing while idle. The spend counts against
+  the workspace's monthly Modal credit shared with Kwiz Quants and ClubYetu, so
+  the Worker refuses crawlers (`robots.txt` disallows all; known bot user
+  agents get a 403) to stop them waking the container.
+- **Cold start:** about 20 seconds for the first visitor after an idle spell.
+- One container keeps every Shiny session on the same R process; do not raise
+  `max_containers` without adding session affinity.
 
 ## How data is delivered
 
