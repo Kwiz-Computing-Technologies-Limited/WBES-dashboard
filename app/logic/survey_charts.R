@@ -109,7 +109,9 @@ infra_region_matrix <- function(d) {
 #' @export
 infra_region_heatmap <- function(d) {
   m <- infra_region_matrix(d)
-  if (is.null(m) || all(is.na(m))) return(empty_chart("No infrastructure data for the countries in view"))
+  if (is.null(m) || all(is.na(m))) {
+    return(empty_chart("No infrastructure data for the countries in view"))
+  }
   scaled <- apply(m, 2, function(v) {
     rng <- range(v, na.rm = TRUE)
     if (!all(is.finite(rng)) || rng[1] == rng[2]) return(ifelse(is.na(v), NA_real_, 0.5))
