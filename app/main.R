@@ -729,7 +729,8 @@ ui <- function(request) {
       )
 
       # Update firm size filter (exclude NA values)
-      size_choices <- get_filter_choices(data$latest, "firm_size", add_all = TRUE, all_label = "All Sizes")
+      size_choices <- get_filter_choices(data$country_size, "firm_size", add_all = TRUE,
+                                         all_label = "All Sizes")
       updateSelectInput(session, "global_firm_size_filter", choices = size_choices)
 
       # Update income filter (exclude NA values)

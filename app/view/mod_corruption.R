@@ -13,6 +13,7 @@ box::use(
   utils[head],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
@@ -91,9 +92,9 @@ ui <- function(id) {
             map_with_caption(
               ns, "corruption_map", height = "400px", title = "Corruption Indicators by Country",
               description = paste(
-                "Each circle is a country in view, sized by the indicator chosen above, so bigger",
-                "circles mean a higher share of firms. The legend gives the color for each value;",
-                "tap or click a circle to see its figure."
+                "Each circle is a country in view, sized and colored by the indicator chosen above:",
+                "bigger, darker circles mean a higher share of firms. Tap or click a circle to see",
+                "its figure."
               )
             )
           )
@@ -141,10 +142,11 @@ ui <- function(id) {
       class = "mb-4",
       column(6,
         card(
-          card_header(icon("project-diagram"), " Corruption vs. Business Growth"),
+          card_header(icon("project-diagram"), " Corruption vs. Capacity Utilization"),
           card_body(
             chart_with_download(
-              ns, "scatter_growth", height = "350px", title = "Corruption vs. Business Growth",
+              ns, "scatter_growth", height = "350px",
+              title = "Corruption vs. Capacity Utilization",
               description = paste(
                 "Each dot is a country in view: corruption as a major obstacle (% of firms)",
                 "across, capacity utilization (%) up, redder for more corruption. A dashed trend",
@@ -156,10 +158,11 @@ ui <- function(id) {
       ),
       column(6,
         card(
-          card_header(icon("chart-line"), " Corruption vs. Investment"),
+          card_header(icon("chart-line"), " Corruption vs. Access to Finance"),
           card_body(
             chart_with_download(
-              ns, "scatter_investment", height = "350px", title = "Corruption vs. Investment",
+              ns, "scatter_investment", height = "350px",
+              title = "Corruption vs. Access to Finance",
               description = paste(
                 "Dots are countries colored by region, with corruption as an obstacle (% of firms)",
                 "across and access to finance as an obstacle (% of firms) up. A dashed trend line",
@@ -181,9 +184,9 @@ ui <- function(id) {
             chart_with_download(
               ns, "firm_size_box", height = "350px", title = "Corruption by Firm Size",
               description = paste(
-                "Each box gathers the countries in view filed under one firm size and their share",
-                "of firms naming corruption a major obstacle (%). The box holds the middle half of",
-                "countries; the line inside is the median."
+                "Each box is one firm size: for every country in view, the share of its firms of",
+                "that size naming corruption a major obstacle (%). The box holds the middle half",
+                "of countries; the line inside is the median."
               )
             )
           )
@@ -196,9 +199,9 @@ ui <- function(id) {
             chart_with_download(
               ns, "bribery_scatter", height = "350px", title = "Bribery Depth vs. Breadth",
               description = paste(
-                "Each dot is a country in view, colored by firm size: bribery incidence (% of",
-                "firms) across and corruption as a major obstacle (% of firms) up. A dashed trend",
-                "line rising to the right means the two go together."
+                "Each dot is a country in view: bribery incidence (% of firms) across and",
+                "corruption as a major obstacle (% of firms) up. A dashed trend line rising to the",
+                "right means the two go together."
               )
             )
           )
@@ -231,55 +234,18 @@ server <- function(id, wbes_data, global_filters = NULL) {
       # Get filters - always access global_filters() to establish reactive dependency
       filters <- if (!is.null(global_filters)) global_filters() else NULL
 
-      # Check if year filter is active
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
+      # Country values for these filters, from the firms they keep (survey-weighted,
+      # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
+      with_coordinates(country_values(wbes_data(), filters), wbes_data())
+    })
 
-      # Check if sector filter is active
-      sector_filter_active <- !is.null(filters$sector) &&
-                              filters$sector != "all" &&
-                              filters$sector != ""
-
-      # Choose appropriate data source based on active filters
-      d <- if (sector_filter_active && !is.null(wbes_data()$country_sector)) {
-        wbes_data()$country_sector  # Country-sector combinations
-      } else if (use_panel) {
-        wbes_data()$country_panel  # Has year dimension
-      } else {
-        wbes_data()$latest  # Global country aggregates
-      }
-
-      # Apply global filters if provided
-      if (!is.null(filters)) {
-        d <- apply_common_filters(
-          d,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates for maps
-      if (!is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords) && !"lat" %in% names(d)) {
-          d <- merge(d, coords, by = "country", all.x = TRUE)
-        }
-      }
-
-      # Apply local module filters if they exist
-      if (!is.null(input$region) && input$region != "all" && !is.na(input$region)) {
-        d <- d |> filter(!is.na(region) & region == input$region)
-      }
-      if (!is.null(input$firm_size) && input$firm_size != "all" && !is.na(input$firm_size)) {
-        d <- d |> filter(!is.na(firm_size) & firm_size == input$firm_size)
-      }
-      d
+    # Country values per firm size: each country's own small, medium and large
+    # firms (survey-weighted), one row per country and size. The firm-size boxes
+    # are built from these.
+    by_size <- reactive({
+      req(wbes_data())
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      country_values(wbes_data(), filters, group = "firm_size")
     })
 
     # Get indicator label for chart titles
@@ -344,9 +310,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Determine color palette based on indicator
       palette_info <- switch(indicator,
-        "corruption_obstacle_pct" = list(palette = "Reds", reverse = TRUE, label = "Corruption as Obstacle (%)"),
-        "bribery_incidence_pct" = list(palette = "Oranges", reverse = TRUE, label = "Bribery Incidence (%)"),
-        list(palette = "Reds", reverse = TRUE, label = indicator)
+        "corruption_obstacle_pct" = list(palette = "Reds", label = "Corruption as Obstacle (%)"),
+        "bribery_incidence_pct" = list(palette = "Oranges", label = "Bribery Incidence (%)"),
+        list(palette = "Reds", label = indicator)
       )
 
       create_wbes_map(
@@ -354,8 +320,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = indicator,
         indicator_label = palette_info$label,
-        color_palette = palette_info$palette,
-        reverse_colors = palette_info$reverse
+        color_palette = palette_info$palette
       )
     })
 
@@ -576,8 +541,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Box plot by firm size
     output$firm_size_box <- renderPlotly({
-      req(filtered())
-      d <- filtered()
+      req(by_size())
+      d <- by_size()
 
       plot_ly(d, y = ~IC.FRM.CORR.ZS, x = ~firm_size, type = "box",
               marker = list(color = "#1B6B5F"),
@@ -605,7 +570,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
               name = "Countries",
               text = ~country,
               marker = list(size = 12,
-                           color = ~firm_size,
+                           color = "#1B6B5F",
                            opacity = 0.7,
                            line = list(color = "white", width = 1)))
 

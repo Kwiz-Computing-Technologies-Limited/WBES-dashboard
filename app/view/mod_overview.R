@@ -19,7 +19,9 @@ box::use(
  MASS[fitdistr],
  app/logic/shared_filters[apply_common_filters],
  app/logic/custom_regions[filter_by_region],
- app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
+ app/logic/country_data[country_values, with_coordinates],
+ app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
+ app/logic/wbes_map[indicator_unit]
 )
 
 # Helper function to create chart container with download button and caption
@@ -309,78 +311,9 @@ server <- function(id, wbes_data, global_filters = NULL, root_session = NULL) {
 
      filters <- if (!is.null(global_filters)) global_filters() else NULL
 
-     # Determine data source based on active filters
-     use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                  !all(filters$year %in% c("all", NA))
-
-     # Check if sector filter is active (not "all", not empty, not NA)
-     sector_filter_active <- !is.null(filters$sector) &&
-                             length(filters$sector) > 0 &&
-                             !all(filters$sector %in% c("all", "", NA))
-
-     # Use processed data when sector filter is active (has sector column for filtering)
-     # Then re-aggregate to country level after filtering
-     if (sector_filter_active && !is.null(wbes_data()$processed)) {
-       data <- wbes_data()$processed
-
-       # Apply all filters to processed data
-       if (!is.null(filters)) {
-         data <- apply_common_filters(
-           data,
-           region_value = filters$region,
-           sector_value = filters$sector,
-           firm_size_value = filters$firm_size,
-           income_value = filters$income,
-           year_value = filters$year,
-           custom_regions = filters$custom_regions,
-           custom_sectors = filters$custom_sectors,
-           filter_by_region_fn = filter_by_region
-         )
-       }
-
-       # Re-aggregate to country level after filtering
-       if (!is.null(data) && nrow(data) > 0) {
-         # Get numeric columns for aggregation
-         metric_cols <- names(data)[sapply(data, is.numeric)]
-         metric_cols <- setdiff(metric_cols, c("year", "sample_size", "lat", "lng"))
-
-         data <- data |>
-           group_by(country) |>
-           summarise(
-             across(any_of(metric_cols), ~mean(.x, na.rm = TRUE)),
-             region = first(region[!is.na(region)]),
-             income = first(income[!is.na(income)]),
-             sample_size = n(),
-             .groups = "drop"
-           )
-       }
-     } else {
-       # Use pre-aggregated data when no sector filter
-       data <- if (use_panel) wbes_data()$country_panel else wbes_data()$latest
-
-       # Apply filters (excluding sector since aggregated data can't filter by sector)
-       if (!is.null(filters)) {
-         data <- apply_common_filters(
-           data,
-           region_value = filters$region,
-           sector_value = "all",  # Skip sector filter on aggregated data
-           firm_size_value = filters$firm_size,
-           income_value = filters$income,
-           year_value = filters$year,
-           custom_regions = filters$custom_regions,
-           custom_sectors = filters$custom_sectors,
-           filter_by_region_fn = filter_by_region
-         )
-       }
-     }
-
-     # Add coordinates for maps
-     if (!is.null(data) && nrow(data) > 0 && !is.null(wbes_data()$country_coordinates)) {
-       coords <- wbes_data()$country_coordinates
-       if ("lat" %in% names(coords) && "lng" %in% names(coords) && !"lat" %in% names(data)) {
-         data <- merge(data, coords, by = "country", all.x = TRUE)
-       }
-     }
+     # Country values for these filters, from the firms they keep (survey-weighted,
+     # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
+     data <- with_coordinates(country_values(wbes_data(), filters), wbes_data())
 
      data
    })
@@ -494,7 +427,7 @@ server <- function(id, wbes_data, global_filters = NULL, root_session = NULL) {
            opacity = 0.9,
            popup = ~paste0(
              "<strong>", country, "</strong><br>",
-             label, ": ", round(get(indicator), 1),
+             label, ": ", round(get(indicator), 1), indicator_unit(indicator)$popup,
              if ("region" %in% names(data)) paste0("<br>Region: ", region) else ""
            ),
            label = ~country
@@ -505,7 +438,7 @@ server <- function(id, wbes_data, global_filters = NULL, root_session = NULL) {
            values = ~get(indicator),
            title = label,
            opacity = 0.8,
-           labFormat = labelFormat(suffix = if (grepl("pct", indicator)) "%" else "")
+           labFormat = labelFormat(suffix = indicator_unit(indicator)$legend)
          )
      } else {
        leaflet() |>

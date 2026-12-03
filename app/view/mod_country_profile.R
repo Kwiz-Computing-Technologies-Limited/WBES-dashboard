@@ -14,6 +14,7 @@ box::use(
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/stat_utils[paired_comparison_test, format_paired_test_results,
@@ -26,7 +27,8 @@ box::use(
     format_wb_indicator,
     get_wb_indicator_label,
     get_wb_databank_indicators
-  ]
+  ],
+  app/logic/survey_charts[electricity_source_pie, finance_use_chart, digital_chart]
 )
 
 # Helper function to create chart container with download button and caption
@@ -175,11 +177,11 @@ ui <- function(id) {
               column(6,
                 tagList(
                   chart_with_download(
-                    ns, "infra_chart2", height = "300px", title = "Power Source Distribution",
+                    ns, "infra_chart2", height = "300px", title = "Electricity Source",
                     description = paste(
-                      "Only the Generator Primary slice comes from the survey: the selected",
-                      "country's share of firms with a generator. The Grid Only, Mixed and Solar",
-                      "slices are set estimates built around it, not survey figures."
+                      "The slices split the electricity the selected country's firms use: the",
+                      "share drawn from their own or a shared generator, and the rest from the",
+                      "grid or other sources."
                     )
                   )
                 )
@@ -202,11 +204,10 @@ ui <- function(id) {
               column(6,
                 tagList(
                   chart_with_download(
-                    ns, "infra_chart4", height = "300px", title = "Internet & Telecom Access",
+                    ns, "infra_chart4", height = "300px", title = "Digital Connectivity",
                     description = paste(
-                      "The bar is the share of the selected country's firms with their own",
-                      "website, on a 0 to 100% scale. Bars for internet access and email use",
-                      "appear only where the data hold them."
+                      "Two bars for the selected country: the share of its firms with their own",
+                      "website and the share that had internet disruptions, from 0 to 100%."
                     )
                   )
                 )
@@ -223,9 +224,9 @@ ui <- function(id) {
                   chart_with_download(
                     ns, "finance_chart1", height = "300px", title = "Financial Access Overview",
                     description = paste(
-                      "Each bar is the % of the selected country's firms that hold a bank account,",
-                      "a credit line or an overdraft facility, or that applied for a loan. Taller",
-                      "bars mean wider use."
+                      "Each bar is the % of the selected country's firms with a checking or",
+                      "savings account, with a bank loan or line of credit, or using supplier",
+                      "credit for working capital. Taller bars mean wider use."
                     )
                   ),
                   uiOutput(ns("finance_correlation"))
@@ -253,7 +254,7 @@ ui <- function(id) {
               column(6,
                 tagList(
                   chart_with_download(
-                    ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type",
+                    ns, "gov_chart1", height = "300px", title = "Corruption and Bribery",
                     description = paste(
                       "Two bars for the selected country: the % of firms that call corruption a",
                       "major obstacle and the % that met at least one bribe request. Bars shade",
@@ -298,7 +299,7 @@ ui <- function(id) {
               column(6,
                 tagList(
                   chart_with_download(
-                    ns, "workforce_chart2", height = "300px", title = "Training & Development",
+                    ns, "workforce_chart2", height = "300px", title = "Workforce Quality Index",
                     description = paste(
                       "The dial is 100 minus the % of the selected country's firms that call an",
                       "inadequately educated workforce a major obstacle, so higher is better.",
@@ -499,50 +500,12 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       filters <- if (!is.null(global_filters)) {
         global_filters()  # This establishes reactive dependency on all filter changes
       } else {
-        list(region = "all", sector = "all", firm_size = "all", income = "all", year = "all")
+        list(region = "all", sector = "all", firm_size = "all", income = "all", year = "latest")
       }
 
-      # Check if year filter is active
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
-
-      # Check if sector filter is active (not "all" or empty)
-      sector_filter_active <- !is.null(filters$sector) &&
-                              filters$sector != "all" &&
-                              filters$sector != ""
-
-      # Choose data source based on active filters
-      # Use country_sector when sector filter is active (has both country and sector columns)
-      data <- if (sector_filter_active && !is.null(wbes_data()$country_sector)) {
-        wbes_data()$country_sector  # Country-sector combinations
-      } else if (use_panel) {
-        wbes_data()$country_panel  # Has year dimension
-      } else {
-        wbes_data()$latest  # Global country aggregates
-      }
-
-      # If global filters are provided, use them
-      if (!is.null(filters)) {
-        data <- apply_common_filters(
-          data,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates for maps
-      if (!is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords) && !"lat" %in% names(data)) {
-          data <- merge(data, coords, by = "country", all.x = TRUE)
-        }
-      }
+      # Country values for these filters, from the firms they keep (survey-weighted,
+      # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
+      data <- with_coordinates(country_values(wbes_data(), filters), wbes_data())
 
       data
     })
@@ -657,8 +620,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         coordinates = coords,
         indicator_col = input$map_indicator,
         indicator_label = indicator_label,
-        color_palette = "YlOrRd",
-        reverse_colors = FALSE
+        color_palette = "YlOrRd"
       )
     })
 
@@ -1032,109 +994,19 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       }
     })
 
+    # Electricity source: share of electricity from generators (in10)
     output$infra_chart2 <- renderPlotly({
       req(country_data())
       d <- country_data()
-
-      # MIRRORS Infrastructure domain - Power Source Distribution
-      # Uses firms_with_generator_pct as primary data source
-      generator_pct <- if ("firms_with_generator_pct" %in% names(d) && !is.na(d$firms_with_generator_pct[1])) {
-        as.numeric(d$firms_with_generator_pct[1])
-      } else NA_real_
-
-      if (!is.na(generator_pct)) {
-        # Calculate distribution same way as Infrastructure domain
-        grid_only <- max(0, 100 - generator_pct - 10)  # Estimate
-        mixed <- 10  # Estimate for mixed sources
-        renewable <- 5  # Solar/Renewable estimate
-
-        values <- c(grid_only, generator_pct, mixed, renewable)
-        labels <- c("Grid Only", "Generator Primary", "Mixed Sources", "Solar/Renewable")
-
-        # Filter out zero values
-        non_zero <- values > 0
-        values <- values[non_zero]
-        labels <- labels[non_zero]
-
-        plot_ly(
-          labels = labels,
-          values = values,
-          type = "pie",
-          marker = list(colors = c("#1B6B5F", "#dc3545", "#F4A460", "#2E7D32")),
-          textinfo = "label+percent"
-        ) |>
-          layout(
-            title = list(text = "Power Source Distribution", font = list(size = 14)),
-            showlegend = FALSE,
-            paper_bgcolor = "rgba(0,0,0,0)"
-          ) |>
-          config(displayModeBar = FALSE)
-      } else {
-        plot_ly() |>
-          layout(
-            annotations = list(
-              text = "No power source data available",
-              xref = "paper", yref = "paper",
-              x = 0.5, y = 0.5, showarrow = FALSE
-            ),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          )
-      }
+      electricity_source_pie(d)
     })
 
     # Finance Charts
-    # Uses actual WBES data: fin15 (bank account), fin14 (credit line),
-    # fin16 (loan application), fin9 (overdraft)
+    # Finance firms use: account (fin15), loan or credit line (fin14), supplier credit (fin22)
     output$finance_chart1 <- renderPlotly({
       req(country_data())
       d <- country_data()
-
-      # Extract actual financial access data
-      products <- list()
-
-      if ("firms_with_bank_account_pct" %in% names(d) && !is.na(d$firms_with_bank_account_pct[1])) {
-        products$`Bank Account` <- d$firms_with_bank_account_pct[1]
-      }
-      if ("firms_with_credit_line_pct" %in% names(d) && !is.na(d$firms_with_credit_line_pct[1])) {
-        products$`Credit Line` <- d$firms_with_credit_line_pct[1]
-      }
-      if ("loan_application_pct" %in% names(d) && !is.na(d$loan_application_pct[1])) {
-        products$`Applied for Loan` <- d$loan_application_pct[1]
-      }
-      if ("overdraft_facility_pct" %in% names(d) && !is.na(d$overdraft_facility_pct[1])) {
-        products$`Overdraft Facility` <- d$overdraft_facility_pct[1]
-      }
-
-      if (length(products) > 0) {
-        plot_data <- data.frame(
-          product = names(products),
-          pct = unlist(products),
-          stringsAsFactors = FALSE
-        )
-
-        plot_ly(plot_data,
-                x = ~product,
-                y = ~pct,
-                type = "bar",
-                marker = list(color = "#F49B7A")) |>
-          layout(
-            title = list(text = "Financial Products Access (%)", font = list(size = 14)),
-            yaxis = list(title = "% of Firms", range = c(0, 100)),
-            xaxis = list(title = ""),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          ) |>
-          config(displayModeBar = FALSE)
-      } else {
-        plot_ly() |>
-          layout(
-            annotations = list(
-              text = "No financial access data available",
-              xref = "paper", yref = "paper",
-              x = 0.5, y = 0.5, showarrow = FALSE
-            ),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          )
-      }
+      finance_use_chart(d)
     })
 
     output$finance_chart2 <- renderPlotly({
@@ -1363,60 +1235,10 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       }
     })
 
+    # Digital connectivity: own website (t5) and internet disruptions (in21)
     output$infra_chart4 <- renderPlotly({
       req(country_data())
-      d <- country_data()
-
-      # Telecommunications metrics - convert to numeric with fallbacks
-      metrics <- list()
-      if ("internet_access_pct" %in% names(d) && !is.na(d$internet_access_pct[1])) {
-        metrics$`Internet Access` <- as.numeric(d$internet_access_pct[1])
-      } else if ("c9" %in% names(d) && !is.na(d$c9[1])) {
-        metrics$`Internet Access` <- as.numeric(d$c9[1])
-      }
-
-      if ("website_pct" %in% names(d) && !is.na(d$website_pct[1])) {
-        metrics$`Has Website` <- as.numeric(d$website_pct[1])
-      } else if ("c10" %in% names(d) && !is.na(d$c10[1])) {
-        metrics$`Has Website` <- as.numeric(d$c10[1])
-      }
-
-      if ("email_usage_pct" %in% names(d) && !is.na(d$email_usage_pct[1])) {
-        metrics$`Email Usage` <- as.numeric(d$email_usage_pct[1])
-      } else if ("c11" %in% names(d) && !is.na(d$c11[1])) {
-        metrics$`Email Usage` <- as.numeric(d$c11[1])
-      }
-
-      if (length(metrics) > 0) {
-        plot_data <- data.frame(
-          metric = names(metrics),
-          pct = unlist(metrics),
-          stringsAsFactors = FALSE
-        )
-
-        plot_ly(plot_data,
-                x = ~metric,
-                y = ~pct,
-                type = "bar",
-                marker = list(color = "#1B6B5F")) |>
-          layout(
-            title = list(text = "Digital Connectivity (%)", font = list(size = 14)),
-            yaxis = list(title = "% of Firms", range = c(0, 100)),
-            xaxis = list(title = ""),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          ) |>
-          config(displayModeBar = FALSE)
-      } else {
-        plot_ly() |>
-          layout(
-            annotations = list(
-              text = "No telecommunications data available",
-              xref = "paper", yref = "paper",
-              x = 0.5, y = 0.5, showarrow = FALSE
-            ),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          )
-      }
+      digital_chart(country_data())
     })
 
     # Workforce Charts
@@ -1725,7 +1547,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       }
     })
 
-    # Time Series - enhanced with national GDP growth overlay
+    # Time Series - enhanced with national GDP per capita growth overlay
     output$time_series <- renderPlotly({
       req(wbes_data(), input$country_select)
 
@@ -1747,7 +1569,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
                   type = "scatter", mode = "lines+markers",
                   line = list(color = "#6C757D"))
 
-      # Try to add World Bank GDP growth data as overlay
+      # Try to add World Bank GDP per capita growth data as overlay
       tryCatch({
         country_mapping <- map_wbes_countries_to_iso3(input$country_select)
         iso3_code <- country_mapping$iso3c[1]
@@ -1755,7 +1577,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         if (!is.na(iso3_code)) {
           box::use(wbstats[wb_data])
 
-          # Fetch GDP growth for the same period
+          # Fetch GDP per capita growth for the same period
           gdp_data <- wb_data(
             indicator = "NY.GDP.PCAP.KD.ZG",
             country = iso3_code,
@@ -1764,13 +1586,13 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
           )
 
           if (!is.null(gdp_data) && nrow(gdp_data) > 0) {
-            # Add GDP growth on secondary y-axis
+            # Add GDP per capita growth on secondary y-axis
             p <- p |>
               add_trace(
                 data = gdp_data,
                 x = ~date,
                 y = ~`NY.GDP.PCAP.KD.ZG`,
-                name = "GDP Growth % (WB)",
+                name = "GDP per Capita Growth % (WB)",
                 type = "scatter",
                 mode = "lines+markers",
                 line = list(color = "#9C27B0", dash = "dash"),
@@ -1784,11 +1606,11 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       p |>
         layout(
-          title = list(text = "WBES Indicators + National GDP Growth", font = list(size = 16)),
+          title = list(text = "WBES Indicators + GDP per Capita Growth", font = list(size = 16)),
           xaxis = list(title = "Year"),
           yaxis = list(title = "WBES Value", side = "left"),
           yaxis2 = list(
-            title = "GDP Growth %",
+            title = "GDP per Capita Growth %",
             overlaying = "y",
             side = "right",
             showgrid = FALSE
@@ -1875,7 +1697,8 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
                 style = if (!is.null(wb_data[["NY.GDP.PCAP.KD.ZG"]]) && !is.na(wb_data[["NY.GDP.PCAP.KD.ZG"]]) && wb_data[["NY.GDP.PCAP.KD.ZG"]] >= 0) "color: #2E7D32;" else "color: #dc3545;",
                 get_val("NY.GDP.PCAP.KD.ZG")
               ),
-              tags$div(class = "kpi-label", paste("GDP Growth", get_year("NY.GDP.PCAP.KD.ZG")))
+              tags$div(class = "kpi-label",
+                       paste("GDP per Capita Growth", get_year("NY.GDP.PCAP.KD.ZG")))
             )
           ),
           column(3,
@@ -2266,7 +2089,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         }
 
         plot_ly(trend_data, x = ~date) |>
-          add_trace(y = ~`NY.GDP.PCAP.KD.ZG`, name = "GDP Growth %",
+          add_trace(y = ~`NY.GDP.PCAP.KD.ZG`, name = "GDP per Capita Growth %",
                     type = "scatter", mode = "lines+markers",
                     line = list(color = "#1B6B5F")) |>
           add_trace(y = ~`FP.CPI.TOTL.ZG`, name = "Inflation %",

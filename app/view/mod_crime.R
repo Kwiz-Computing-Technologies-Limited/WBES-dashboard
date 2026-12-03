@@ -12,6 +12,7 @@ box::use(
   utils[head],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
@@ -73,8 +74,8 @@ ui <- function(id) {
               ns, "crime_map", height = "400px", title = "Crime & Security Indicators by Country",
               description = paste(
                 "Each circle is a country in view, sized by the indicator chosen above: crime as a",
-                "major obstacle (% of firms) or security costs (% of sales). Bigger circles mean",
-                "higher values; match colors to the legend."
+                "major obstacle (% of firms) or security costs (% of sales). Bigger, darker circles",
+                "mean higher values."
               )
             )
           )
@@ -125,9 +126,8 @@ ui <- function(id) {
             chart_with_download(
               ns, "regional_chart", height = "450px", title = "Regional Security Overview",
               description = paste(
-                "Each bar is a region's Security Risk Index: 70% weight on the share of firms",
-                "naming crime a major obstacle, 30% on security costs (% of sales) times 10. It",
-                "covers all surveyed firms and ignores the sidebar filters."
+                "Each bar is a region's share of firms naming crime, theft and disorder a major",
+                "obstacle, averaged over its countries in view, highest first."
               )
             )
           )
@@ -165,8 +165,8 @@ ui <- function(id) {
             chart_with_download(
               ns, "firm_size_security", height = "350px", title = "Security by Firm Size",
               description = paste(
-                "Per firm-size group of countries in view, red boxes show crime as a major",
-                "obstacle (% of firms), orange boxes security costs (% of sales) times 10. A box",
+                "For each firm size, red boxes show crime as a major obstacle (% of each country's",
+                "firms of that size), orange boxes security costs (% of sales) times 10. A box",
                 "holds the middle half of countries; its inner line is the median."
               )
             )
@@ -216,8 +216,8 @@ ui <- function(id) {
               ns, "risk_distribution", height = "350px", title = "Risk Distribution",
               description = paste(
                 "Each slice is the share of countries in view in one crime risk band, set by the",
-                "share of firms naming crime a major obstacle: high above 30%, medium above 15% up",
-                "to 30%, low 15% or less."
+                "share of firms naming crime a major obstacle: high (red) above 30%, medium",
+                "(orange) above 15% up to 30%, low (green) 15% or less."
               )
             )
           )
@@ -245,44 +245,19 @@ server <- function(id, wbes_data, global_filters = NULL) {
     filtered <- reactive({
       req(wbes_data())
 
-      # Use country_panel (has year) if year filter is active, otherwise use latest
       filters <- if (!is.null(global_filters)) global_filters() else NULL
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
+      # Country values for these filters, from the firms they keep (survey-weighted,
+      # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
+      with_coordinates(country_values(wbes_data(), filters), wbes_data())
+    })
 
-      d <- if (use_panel) wbes_data()$country_panel else wbes_data()$latest
-
-      # Apply global filters if provided
-      if (!is.null(filters)) {
-        d <- apply_common_filters(
-          d,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates if using panel data (for maps)
-      if (use_panel && !is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords)) {
-          d <- merge(d, coords, by = "country", all.x = TRUE)
-        }
-      }
-
-      # Apply local module filters if they exist
-      if (!is.null(input$region) && input$region != "all" && !is.na(input$region)) {
-        d <- d |> filter(!is.na(region) & region == input$region)
-      }
-      if (!is.null(input$firm_size) && input$firm_size != "all" && !is.na(input$firm_size)) {
-        d <- d |> filter(!is.na(firm_size) & firm_size == input$firm_size)
-      }
-      d
+    # Country values per firm size: each country's own small, medium and large
+    # firms (survey-weighted), one row per country and size. The firm-size boxes
+    # are built from these.
+    by_size <- reactive({
+      req(wbes_data())
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      country_values(wbes_data(), filters, group = "firm_size")
     })
 
     # Interactive Map
@@ -296,9 +271,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Determine color palette based on indicator
       palette_info <- switch(indicator,
-        "crime_obstacle_pct" = list(palette = "Reds", reverse = TRUE, label = "Crime as Obstacle (%)"),
-        "security_costs_pct" = list(palette = "Oranges", reverse = TRUE, label = "Security Costs (% Sales)"),
-        list(palette = "Reds", reverse = TRUE, label = indicator)
+        "crime_obstacle_pct" = list(palette = "Reds", label = "Crime as Obstacle (%)"),
+        "security_costs_pct" = list(palette = "Oranges", label = "Security Costs (% Sales)"),
+        list(palette = "Reds", label = indicator)
       )
 
       create_wbes_map(
@@ -306,8 +281,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = indicator,
         indicator_label = palette_info$label,
-        color_palette = palette_info$palette,
-        reverse_colors = palette_info$reverse
+        color_palette = palette_info$palette
       )
     })
 
@@ -346,15 +320,16 @@ server <- function(id, wbes_data, global_filters = NULL) {
           p("High Risk Countries")))
     })
 
+    # Losses from theft and vandalism, % of annual sales (crime3). This box once
+    # showed a risk index made up in the app from crime and security costs.
     output$kpi_security_index <- renderUI({
       req(filtered())
       d <- filtered()
-      # Security index: weighted average of crime and security costs
-      sec_index <- round(mean((d$IC.FRM.CRIM.ZS * 0.7 + d$IC.FRM.SECU.ZS * 10 * 0.3), na.rm = TRUE), 1)
+      losses <- round(mean(d$crime_losses_pct, na.rm = TRUE), 2)
       div(class = "card bg-info text-white h-100",
         div(class = "card-body text-center",
-          h2(paste0(sec_index, "%")),
-          p("Security Risk Index")))
+          h2(paste0(losses, "%")),
+          p("Theft Losses (% of Sales)")))
     })
 
     # Bar chart
@@ -396,89 +371,40 @@ server <- function(id, wbes_data, global_filters = NULL) {
         config(displayModeBar = FALSE)
     })
 
-    # Regional chart
+    # Regional chart: crime as a major obstacle (crime8), averaged over each
+    # region's countries in view
     output$regional_chart <- renderPlotly({
-      req(wbes_data())
-      regional <- wbes_data()$regional
-
-      # Check if data exists
-      if (is.null(regional) || nrow(regional) == 0) {
+      req(filtered())
+      d <- filtered()
+      if (is.null(d) || !all(c("region", "crime_obstacle_pct") %in% names(d))) {
         return(
           plot_ly() |>
             layout(
               xaxis = list(visible = FALSE),
               yaxis = list(visible = FALSE),
-              annotations = list(
-                list(
-                  text = "No regional data available",
-                  showarrow = FALSE,
-                  font = list(size = 14, color = "#666666")
-                )
-              ),
+              annotations = list(list(text = "No regional data available", showarrow = FALSE,
+                                      font = list(size = 14, color = "#666666"))),
               paper_bgcolor = "rgba(0,0,0,0)"
             ) |>
             config(displayModeBar = FALSE)
         )
       }
 
-      # Check if required columns exist - use friendly names first, then IC.FRM.* as fallback
-      crime_col <- if ("crime_obstacle_pct" %in% names(regional)) "crime_obstacle_pct" else "IC.FRM.CRIM.ZS"
-      security_col <- if ("security_costs_pct" %in% names(regional)) "security_costs_pct" else "IC.FRM.SECU.ZS"
+      regional <- d |>
+        filter(!is.na(region), !is.na(crime_obstacle_pct)) |>
+        group_by(region) |>
+        summarise(crime = mean(crime_obstacle_pct), countries = n(), .groups = "drop") |>
+        arrange(desc(crime))
 
-      if (!crime_col %in% names(regional) || !security_col %in% names(regional)) {
-        return(
-          plot_ly() |>
-            layout(
-              xaxis = list(visible = FALSE),
-              yaxis = list(visible = FALSE),
-              annotations = list(
-                list(
-                  text = "Missing crime or security data columns",
-                  showarrow = FALSE,
-                  font = list(size = 14, color = "#666666")
-                )
-              ),
-              paper_bgcolor = "rgba(0,0,0,0)"
-            ) |>
-            config(displayModeBar = FALSE)
-        )
-      }
-
-      regional <- regional |>
-        mutate(
-          security_index = (.data[[crime_col]] * 0.7 + .data[[security_col]] * 10 * 0.3)
-        ) |>
-        filter(!is.na(security_index)) |>
-        arrange(desc(security_index))
-
-      if (nrow(regional) == 0) {
-        return(
-          plot_ly() |>
-            layout(
-              xaxis = list(visible = FALSE),
-              yaxis = list(visible = FALSE),
-              annotations = list(
-                list(
-                  text = "No valid regional data",
-                  showarrow = FALSE,
-                  font = list(size = 14, color = "#666666")
-                )
-              ),
-              paper_bgcolor = "rgba(0,0,0,0)"
-            ) |>
-            config(displayModeBar = FALSE)
-        )
-      }
-
-      plot_ly(regional, x = ~security_index, y = ~reorder(region, security_index),
+      plot_ly(regional, x = ~crime, y = ~reorder(region, crime),
               type = "bar", orientation = "h",
               marker = list(color = "#dc3545"),
-              text = ~paste0(region, ": ", round(security_index, 1)),
-              hoverinfo = "text") |>
+              text = ~paste0(region, ": ", round(crime, 1), "% of firms (", countries,
+                             " countries)"),
+              hoverinfo = "text", textposition = "none") |>
         layout(
-          xaxis = list(title = "Security Risk Index"),
-          yaxis = list(title = ""),
-          margin = list(l = 150),
+          xaxis = list(title = "% of Firms", ticksuffix = "%"),
+          yaxis = list(title = "", automargin = TRUE),
           paper_bgcolor = "rgba(0,0,0,0)",
           plot_bgcolor = "rgba(0,0,0,0)"
         ) |>
@@ -538,8 +464,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Firm size security
     output$firm_size_security <- renderPlotly({
-      req(filtered())
-      d <- filtered()
+      req(by_size())
+      d <- by_size()
 
       if (is.null(d) || !"IC.FRM.CRIM.ZS" %in% names(d) || !"IC.FRM.SECU.ZS" %in% names(d)) return(NULL)
 
@@ -665,7 +591,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       if (is.null(d) || !"IC.FRM.CRIM.ZS" %in% names(d)) return(NULL)
 
+      # Countries without a crime answer are left out (they once counted as low).
+      bands <- c("High Risk", "Medium Risk", "Low Risk")
+      band_colors <- c("High Risk" = "#dc3545", "Medium Risk" = "#F4A460", "Low Risk" = "#2E7D32")
       d <- d |>
+        filter(!is.na(IC.FRM.CRIM.ZS)) |>
         mutate(
           risk_level = case_when(
             IC.FRM.CRIM.ZS > 30 ~ "High Risk",
@@ -675,10 +605,12 @@ server <- function(id, wbes_data, global_filters = NULL) {
         ) |>
         group_by(risk_level) |>
         summarise(count = n())
+      d <- d[order(match(d$risk_level, bands)), ]
 
+      # Each band keeps its own color whichever bands are present: high is red
       plot_ly(d, labels = ~risk_level, values = ~count,
-              type = "pie",
-              marker = list(colors = c("#2E7D32", "#F4A460", "#dc3545"))) |>
+              type = "pie", sort = FALSE,
+              marker = list(colors = unname(band_colors[d$risk_level]))) |>
         layout(
           showlegend = TRUE,
           paper_bgcolor = "rgba(0,0,0,0)"

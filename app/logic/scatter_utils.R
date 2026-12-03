@@ -181,6 +181,7 @@ if (is.null(data) || nrow(data) == 0) {
       y = ~get(y_col),
       type = "scatter",
       mode = "markers",
+      name = if ("country" %in% names(valid_data)) "Countries" else "Values",
       text = if ("country" %in% names(valid_data)) ~country else NULL,
       hoverinfo = "text+x+y",
       marker = list(size = marker_size, opacity = marker_opacity, color = colors[1])

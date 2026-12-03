@@ -20,7 +20,9 @@ box::use(
   MASS[fitdistr],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
-  app/logic/chart_utils[create_chart_caption]
+  app/logic/chart_utils[create_chart_caption],
+  app/logic/country_data[country_values],
+  app/logic/wbes_map[indicator_unit]
 )
 
 #' Mobile UI - Main interface
@@ -475,18 +477,14 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
         ))
         shiny::updateSelectInput(session, "mobile_region_filter", choices = regions)
 
-        # Update sector filter
-        sectors <- c("All Sectors" = "all", stats::setNames(
-          unique(na.omit(data$latest$sector)),
-          unique(na.omit(data$latest$sector))
-        ))
+        # Update sector filter (sector and size belong to firms, not countries)
+        sector_values <- sort(unique(na.omit(data$country_sector$sector)))
+        sectors <- c("All Sectors" = "all", stats::setNames(sector_values, sector_values))
         shiny::updateSelectInput(session, "mobile_sector_filter", choices = sectors)
 
         # Update size filter
-        sizes <- c("All Sizes" = "all", stats::setNames(
-          unique(na.omit(data$latest$firm_size)),
-          unique(na.omit(data$latest$firm_size))
-        ))
+        size_values <- sort(unique(na.omit(data$country_size$firm_size)))
+        sizes <- c("All Sizes" = "all", stats::setNames(size_values, size_values))
         shiny::updateSelectInput(session, "mobile_size_filter", choices = sizes)
 
         # Update income filter
@@ -499,25 +497,17 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
     })
 
     # Reactive filtered data
+    # Country values for the mobile filters: a sector or size keeps only each
+    # country's firms in that sector or of that size (app/logic/country_data.R).
     filtered_data <- reactive({
       req(wbes_data())
-      data <- wbes_data()$latest
-
-      # Apply mobile filters
-      if (!is.null(input$mobile_region_filter) && input$mobile_region_filter != "all") {
-        data <- data |> filter(region == input$mobile_region_filter)
-      }
-      if (!is.null(input$mobile_sector_filter) && input$mobile_sector_filter != "all") {
-        data <- data |> filter(sector == input$mobile_sector_filter)
-      }
-      if (!is.null(input$mobile_size_filter) && input$mobile_size_filter != "all") {
-        data <- data |> filter(firm_size == input$mobile_size_filter)
-      }
-      if (!is.null(input$mobile_income_filter) && input$mobile_income_filter != "all") {
-        data <- data |> filter(income == input$mobile_income_filter)
-      }
-
-      data
+      country_values(wbes_data(), list(
+        region = input$mobile_region_filter,
+        sector = input$mobile_sector_filter,
+        firm_size = input$mobile_size_filter,
+        income = input$mobile_income_filter,
+        year = input$mobile_year_filter
+      ))
     })
 
     # KPI Outputs
@@ -626,7 +616,8 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
             fillOpacity = 0.7,
             stroke = TRUE,
             weight = 1,
-            popup = ~paste0("<strong>", country, "</strong><br>", round(get(indicator), 1))
+            popup = ~paste0("<strong>", country, "</strong><br>", round(get(indicator), 1),
+                            indicator_unit(indicator)$popup)
           )
       } else {
         leaflet() |>
@@ -1234,7 +1225,8 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
       tags$div(
         class = "display-flex flex-wrap",
         style = "gap: 10px;",
-        f7Chip(label = paste("Firms:", format(nrow(data), big.mark = ",")), status = "green"),
+        f7Chip(label = paste("Firms:", format(sum(data$sample_size), big.mark = ",")),
+               status = "green"),
         f7Chip(label = paste("Region:", first(data$region)), status = "blue"),
         f7Chip(label = paste("Income:", first(data$income)), status = "orange")
       )

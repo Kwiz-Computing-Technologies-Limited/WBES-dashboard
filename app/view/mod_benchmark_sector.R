@@ -9,7 +9,7 @@ box::use(
   bslib[card, card_header, card_body, navset_card_tab, nav_panel],
   plotly[plotlyOutput, renderPlotly, plot_ly, layout, add_trace, config, subplot],
   DT[DTOutput, renderDT, datatable],
-  dplyr[filter, select, arrange, mutate, desc, group_by, summarise, n, across, any_of],
+  dplyr[filter, select, arrange, mutate, desc, group_by, summarise, n, across, any_of, all_of],
   leaflet[leafletOutput, renderLeaflet],
   stats[setNames, reorder, complete.cases],
   utils[write.csv],
@@ -23,6 +23,7 @@ box::use(
   app/logic/stat_utils[anova_with_tukey, format_anova_results, calculate_correlation_matrix, format_correlation_table,
                        is_cell_expanded, cell_rows_notice],
   app/logic/data_artifacts[withheld_note],
+  app/logic/country_data[country_values, firm_rows, with_coordinates],
 )
 
 # Define indicator domains with their indicators
@@ -146,7 +147,7 @@ ui <- function(id) {
           card_header(icon("sliders-h"), "Comparison Settings"),
           card_body(
             fluidRow(
-              column(4,
+              column(6,
                 selectizeInput(
                   ns("sectors_compare"),
                   "Select Sectors to Compare",
@@ -181,11 +182,6 @@ ui <- function(id) {
                   "Chart Type",
                   choices = c("Bar Chart" = "bar", "Radar Chart" = "radar", "Heatmap" = "heatmap")
                 )
-              ),
-              column(2,
-                actionButton(ns("compare_btn"), "Update Comparison",
-                             icon = icon("sync"),
-                             class = "btn-kwiz-primary w-100 mt-4")
               )
             )
           )
@@ -621,64 +617,25 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # Public data: the sector comparison cannot include firms whose sector was
     # withheld (groups under 5 firms); say how many are left out.
     output$withheld_note <- renderUI({
-      d <- filtered_data()
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      if (!is.null(filters)) filters$sector <- "all"
+      d <- firm_rows(wbes_data(), filters)
       if (!is_cell_expanded(d)) return(NULL)
       note <- withheld_note(d, "sector")
       if (is.null(note)) return(NULL)
       tags$p(class = "text-muted small", icon("info-circle"), " ", note)
     })
 
-    # Filtered data (EXCEPT sector filter) - uses data source with sector column
+    # Country values per sector (EXCEPT the sector filter: every sector is
+    # compared). Each row is one country's firms in one sector, survey-weighted,
+    # at the country's latest survey unless the Year filter says otherwise; with
+    # Group By Firm Size, one row per country, sector and size.
     filtered_data <- reactive({
       req(wbes_data())
-
-      # For cross-sector benchmarking with year filtering, we need processed data
-      # which has all dimensions (country, year, sector), then aggregate by sector
       filters <- if (!is.null(global_filters)) global_filters() else NULL
-      use_year_filter <- !is.null(filters$year) && length(filters$year) > 0 &&
-                         !all(filters$year %in% c("all", NA))
-
-      # Use processed data when year filter is active (has sector + year),
-      # otherwise use country_sector (pre-aggregated by sector)
-      if (use_year_filter && !is.null(wbes_data()$processed) &&
-          "sector" %in% names(wbes_data()$processed) &&
-          "year" %in% names(wbes_data()$processed)) {
-        data <- wbes_data()$processed
-      } else if (!is.null(wbes_data()$country_sector) && "sector" %in% names(wbes_data()$country_sector)) {
-        data <- wbes_data()$country_sector
-      } else {
-        data <- wbes_data()$latest
-      }
-
-      # Check if sector column exists - if not, return NULL to prevent errors
-      if (!"sector" %in% names(data)) {
-        return(NULL)
-      }
-
-      # Apply filters (excluding sector since we compare all sectors)
-      if (!is.null(filters)) {
-        data <- apply_common_filters(
-          data,
-          region_value = filters$region,
-          sector_value = "all",  # Don't filter by sector here - we compare sectors
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates for maps
-      if (!is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords) && !"lat" %in% names(data)) {
-          data <- merge(data, coords, by = "country", all.x = TRUE)
-        }
-      }
-
-      data
+      if (!is.null(filters)) filters$sector <- "all"
+      group <- c("sector", if (identical(input$group_dimension, "firm_size")) "firm_size")
+      with_coordinates(country_values(wbes_data(), filters, group = group), wbes_data())
     })
 
     # Data filtered by selected sectors
@@ -758,7 +715,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
       )
     }, ignoreNULL = FALSE)
 
-    # Aggregate sector data
+    # Aggregate sector data: each sector (or sector and group) is the plain mean
+    # of its country values in view, so every country counts once. Sectors are
+    # not split by survey year.
     sector_aggregated <- reactive({
       req(filtered_data())
       data <- filtered_data()
@@ -774,137 +733,49 @@ server <- function(id, wbes_data, global_filters = NULL) {
         NULL
       }
 
-      custom_sectors <- if (!is.null(global_filters)) {
-        filters <- global_filters()
-        if (!is.null(filters$custom_sectors)) filters$custom_sectors else list()
-      } else {
-        list()
-      }
-
-      # Check if we should also group by year
-      has_year <- "year" %in% names(data) && !all(is.na(data$year))
-
-      # Check if sample_size column exists (processed data may not have it)
-      has_sample_size <- "sample_size" %in% names(data)
+      filters <- if (!is.null(global_filters)) global_filters() else list()
+      custom_sectors <- if (!is.null(filters$custom_sectors)) filters$custom_sectors else list()
 
       # Use unname to preserve column names in across()
       all_indicators <- unname(unlist(lapply(DOMAINS, function(d) d$indicators)))
 
-      if (!is.null(group_dim) && group_dim %in% names(data)) {
-        if (has_year) {
-          standard_agg <- data |>
-            filter(!is.na(sector), !is.na(.data[[group_dim]]), !is.na(year)) |>
-            group_by(sector, year, .data[[group_dim]]) |>
-            summarise(
-              countries_count = length(unique(country[!is.na(country)])),
-              firms_count = if (has_sample_size) sum(sample_size, na.rm = TRUE) else n(),
-              across(any_of(all_indicators), ~mean(.x, na.rm = TRUE)),
-              .groups = "drop"
-            )
+      summarise_groups <- function(d) {
+        keys <- c("sector", if (!is.null(group_dim) && group_dim %in% names(d)) group_dim)
+        d <- d[complete.cases(d[keys]), , drop = FALSE]
+        agg <- d |>
+          group_by(across(all_of(keys))) |>
+          summarise(
+            countries_count = length(unique(country[!is.na(country)])),
+            firms_count = sum(sample_size, na.rm = TRUE),
+            across(any_of(all_indicators), ~mean(.x, na.rm = TRUE)),
+            .groups = "drop"
+          )
+        if (length(keys) == 2) {
+          names(agg)[names(agg) == group_dim] <- "group_value"
+          agg$group_dimension <- group_dim
         } else {
-          standard_agg <- data |>
-            filter(!is.na(sector), !is.na(.data[[group_dim]])) |>
-            group_by(sector, .data[[group_dim]]) |>
-            summarise(
-              countries_count = length(unique(country[!is.na(country)])),
-              firms_count = if (has_sample_size) sum(sample_size, na.rm = TRUE) else n(),
-              across(any_of(all_indicators), ~mean(.x, na.rm = TRUE)),
-              .groups = "drop"
-            )
+          agg$group_value <- NA
+          agg$group_dimension <- NA
         }
-        names(standard_agg)[names(standard_agg) == group_dim] <- "group_value"
-        standard_agg$group_dimension <- group_dim
-      } else {
-        if (has_year) {
-          standard_agg <- data |>
-            filter(!is.na(sector), !is.na(year)) |>
-            group_by(sector, year) |>
-            summarise(
-              countries_count = length(unique(country[!is.na(country)])),
-              firms_count = if (has_sample_size) sum(sample_size, na.rm = TRUE) else n(),
-              across(any_of(all_indicators), ~mean(.x, na.rm = TRUE)),
-              .groups = "drop"
-            )
-        } else {
-          standard_agg <- data |>
-            filter(!is.na(sector)) |>
-            group_by(sector) |>
-            summarise(
-              countries_count = length(unique(country[!is.na(country)])),
-              firms_count = if (has_sample_size) sum(sample_size, na.rm = TRUE) else n(),
-              across(any_of(all_indicators), ~mean(.x, na.rm = TRUE)),
-              .groups = "drop"
-            )
-        }
-        standard_agg$group_value <- NA
-        standard_agg$group_dimension <- NA
+        agg
       }
 
-      # Custom sectors
+      standard_agg <- summarise_groups(data)
+
+      # A custom sector is a set of sectors: each country's value is worked out
+      # from its firms in any of them, then the countries are averaged.
       if (length(custom_sectors) > 0) {
-        custom_agg_list <- lapply(names(custom_sectors), function(sector_name) {
-          custom_sector <- custom_sectors[[sector_name]]
-          sector_data <- data |> filter(sector %in% custom_sector$sectors)
-
-          if (nrow(sector_data) > 0) {
-            if (!is.null(group_dim) && group_dim %in% names(sector_data)) {
-              if (has_year) {
-                agg <- sector_data |>
-                  filter(!is.na(.data[[group_dim]]), !is.na(year)) |>
-                  group_by(year, .data[[group_dim]]) |>
-                  summarise(
-                    countries_count = length(unique(country[!is.na(country)])),
-                    firms_count = if (has_sample_size) sum(sample_size, na.rm = TRUE) else n(),
-                    across(any_of(all_indicators), ~mean(.x, na.rm = TRUE)),
-                    .groups = "drop"
-                  )
-              } else {
-                agg <- sector_data |>
-                  filter(!is.na(.data[[group_dim]])) |>
-                  group_by(.data[[group_dim]]) |>
-                  summarise(
-                    countries_count = length(unique(country[!is.na(country)])),
-                    firms_count = if (has_sample_size) sum(sample_size, na.rm = TRUE) else n(),
-                    across(any_of(all_indicators), ~mean(.x, na.rm = TRUE)),
-                    .groups = "drop"
-                  )
-              }
-              names(agg)[names(agg) == group_dim] <- "group_value"
-              agg$sector <- paste0("custom:", sector_name)
-              agg$group_dimension <- group_dim
-              agg
-            } else {
-              if (has_year) {
-                agg <- sector_data |>
-                  filter(!is.na(year)) |>
-                  group_by(year) |>
-                  summarise(
-                    countries_count = length(unique(country[!is.na(country)])),
-                    firms_count = if (has_sample_size) sum(sample_size, na.rm = TRUE) else n(),
-                    across(any_of(all_indicators), ~mean(.x, na.rm = TRUE)),
-                    .groups = "drop"
-                  )
-              } else {
-                agg <- sector_data |>
-                  summarise(
-                    countries_count = length(unique(country[!is.na(country)])),
-                    firms_count = if (has_sample_size) sum(sample_size, na.rm = TRUE) else n(),
-                    across(any_of(all_indicators), ~mean(.x, na.rm = TRUE))
-                  )
-              }
-              agg$sector <- paste0("custom:", sector_name)
-              agg$group_value <- NA
-              agg$group_dimension <- NA
-              agg
-            }
-          } else {
-            NULL
-          }
-        })
-
-        custom_agg <- do.call(rbind, Filter(Negate(is.null), custom_agg_list))
+        custom_agg <- do.call(rbind, lapply(names(custom_sectors), function(sector_name) {
+          f <- filters
+          f$sector <- paste0("custom:", sector_name)
+          d <- country_values(wbes_data(), f,
+                              group = if (identical(group_dim, "firm_size")) "firm_size")
+          if (is.null(d) || nrow(d) == 0) return(NULL)
+          d$sector <- paste0("custom:", sector_name)
+          summarise_groups(d)
+        }))
         if (!is.null(custom_agg) && nrow(custom_agg) > 0) {
-          standard_agg <- rbind(standard_agg, custom_agg)
+          standard_agg <- rbind(standard_agg, custom_agg[, names(standard_agg)])
         }
       }
 
@@ -929,6 +800,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
     })
 
     # Helper: create domain chart
+    # Sort Order: bars run from the highest value to the lowest, or the reverse
+    bar_order <- function() {
+      if (identical(input$sort_order, "asc")) "total ascending" else "total descending"
+    }
+
     create_domain_chart <- function(data, domain_key, chart_type = "bar") {
       domain <- DOMAINS[[domain_key]]
       indicators <- domain$indicators
@@ -981,7 +857,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
               )
             }
             p |> layout(
-              xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE),
+              xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE,
+                           categoryorder = bar_order()),
               yaxis = list(title = "", automargin = TRUE)
             )
           })
@@ -1022,7 +899,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
                     showlegend = (i == 1),  # Only show legend on first chart
                     legendgroup = ~sector,
                     hovertemplate = paste0("%{x}<br>", ind_name, ": %{y:.1f}<extra></extra>")) |>
-              layout(xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE))
+              layout(xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE,
+                           categoryorder = bar_order()))
           })
 
           subplot(plots, nrows = 1, shareY = FALSE, titleX = TRUE, margin = 0.05) |>
@@ -2022,12 +1900,12 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Overview Statistics
     output$overview_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
-
-      if (nrow(d) < 3) {
+      req(comparison_data(), selected_sector_data())
+      if (length(unique(comparison_data()$sector)) < 3) {
         return(tags$div(class = "text-muted small", "Select at least 3 sectors for statistical analysis"))
       }
+      # Each country's value in each selected sector is one observation
+      d <- selected_sector_data()
 
       # Run ANOVA for key indicators across all domains
       indicators <- c(
@@ -2058,8 +1936,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Infrastructure Statistics
     output$infra_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_sector_data())
+      # Each country's value in each selected sector is one observation
+      d <- selected_sector_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -2089,8 +1968,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Finance Statistics
     output$finance_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_sector_data())
+      # Each country's value in each selected sector is one observation
+      d <- selected_sector_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -2120,8 +2000,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Governance Statistics
     output$governance_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_sector_data())
+      # Each country's value in each selected sector is one observation
+      d <- selected_sector_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -2150,8 +2031,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Workforce Statistics
     output$workforce_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_sector_data())
+      # Each country's value in each selected sector is one observation
+      d <- selected_sector_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -2180,8 +2062,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Performance Statistics
     output$performance_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_sector_data())
+      # Each country's value in each selected sector is one observation
+      d <- selected_sector_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -2211,8 +2094,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Crime Statistics
     output$crime_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_sector_data())
+      # Each country's value in each selected sector is one observation
+      d <- selected_sector_data()
 
       if (nrow(d) < 3) return(NULL)
 

@@ -17,7 +17,8 @@ box::use(
   tidyr[pivot_longer],
   htmltools[htmlEscape],
   DT[dataTableOutput, renderDataTable, datatable],
-  app/logic/chart_utils[create_chart_caption]
+  app/logic/chart_utils[create_chart_caption],
+  app/logic/country_data[country_values]
 )
 
 #' Build the downloadable HTML report
@@ -258,7 +259,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
       # Filter out NA values before creating dropdown choices
       countries_vec <- unique(d$country) |> stats::na.omit() |> as.character() |> sort()
       regions_vec <- unique(d$region) |> stats::na.omit() |> as.character() |> sort()
-      firm_sizes_vec <- unique(d$firm_size) |> stats::na.omit() |> as.character() |> sort()
+      # Firm size belongs to firms, not countries: take the sizes the firms report
+      sizes <- wbes_data()$country_size$firm_size
+      firm_sizes_vec <- unique(sizes) |> stats::na.omit() |> as.character() |> sort()
       countries <- c("All" = "all", setNames(countries_vec, countries_vec))
       regions <- c("All" = "all", setNames(regions_vec, regions_vec))
       firm_sizes <- c("All" = "all", setNames(firm_sizes_vec, firm_sizes_vec))
@@ -269,9 +272,13 @@ server <- function(id, wbes_data, global_filters = NULL) {
     })
 
     # Filtered data based on user selection
+    # One row per country, each country's latest survey (survey-weighted). Chosen
+    # firm sizes keep only each country's firms of those sizes.
     filtered_data <- reactive({
       req(wbes_data())
-      d <- wbes_data()$latest
+      sizes <- input$firm_sizes
+      if (is.null(sizes) || length(sizes) == 0 || "all" %in% sizes) sizes <- "all"
+      d <- country_values(wbes_data(), list(firm_size = sizes))
 
       # Apply filters with NA handling
       if (!("all" %in% input$countries) && length(input$countries) > 0) {
@@ -279,9 +286,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
       }
       if (!("all" %in% input$regions) && length(input$regions) > 0) {
         d <- d |> filter(!is.na(region) & region %in% input$regions)
-      }
-      if (!("all" %in% input$firm_sizes) && length(input$firm_sizes) > 0) {
-        d <- d |> filter(!is.na(firm_size) & firm_size %in% input$firm_sizes)
       }
 
       d

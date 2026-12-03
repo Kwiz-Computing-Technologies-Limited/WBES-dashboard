@@ -15,6 +15,7 @@ shiny[moduleServer, NS, reactive, req, tags, icon, div, h2, h3, h4, p,
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map_3d, get_country_coordinates],
   app/logic/scatter_utils[create_scatter_with_trend],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption,
@@ -143,7 +144,7 @@ ui <- function(id) {
           card_header(icon("sliders-h"), "Comparison Settings"),
           card_body(
             fluidRow(
-              column(4,
+              column(6,
                 selectizeInput(
                   ns("regions_compare"),
                   "Select Regions to Compare",
@@ -178,11 +179,6 @@ ui <- function(id) {
                   "Chart Type",
                   choices = c("Bar Chart" = "bar", "Radar Chart" = "radar", "Heatmap" = "heatmap")
                 )
-              ),
-              column(2,
-                actionButton(ns("compare_btn"), "Update Comparison",
-                             icon = icon("sync"),
-                             class = "btn-kwiz-primary w-100 mt-4")
               )
             )
           )
@@ -708,46 +704,34 @@ server <- function(id, wbes_data, global_filters = NULL) {
       "Middle East & North Africa" = "#F4A460"
     )
 
-    # Filtered data with global filters applied (EXCEPT region filter)
+    # Country values for the sidebar filters (EXCEPT the region filter: every
+    # region is compared), survey-weighted, at each country's latest survey
+    # unless the Year filter says otherwise. Maps and tests use these rows.
+    country_filtered <- reactive({
+      req(wbes_data())
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      if (!is.null(filters)) filters$region <- "all"
+      with_coordinates(country_values(wbes_data(), filters), wbes_data())
+    })
+
+    # The rows the regional averages are taken over: one per country, or with
+    # Group By Sector or Firm Size one per country and group, each from that
+    # group's own firms.
     filtered_data <- reactive({
       req(wbes_data())
-
-      # Use country_panel (has year) if year filter is active, otherwise use latest
+      group_dim <- input$group_dimension
+      if (is.null(group_dim) || !group_dim %in% c("sector", "firm_size")) {
+        return(country_filtered())
+      }
       filters <- if (!is.null(global_filters)) global_filters() else NULL
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
-
-      data <- if (use_panel) wbes_data()$country_panel else wbes_data()$latest
-
-      if (!is.null(filters)) {
-        data <- apply_common_filters(
-          data,
-          region_value = "all",
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates if using panel data
-      if (use_panel && !is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords)) {
-          data <- merge(data, coords, by = "country", all.x = TRUE)
-        }
-      }
-
-      data
+      if (!is.null(filters)) filters$region <- "all"
+      country_values(wbes_data(), filters, group = group_dim)
     })
 
     # Data filtered by selected regions
     selected_region_data <- reactive({
-      req(filtered_data(), input$regions_compare)
-      data <- filtered_data()
+      req(country_filtered(), input$regions_compare)
+      data <- country_filtered()
       selected <- input$regions_compare
 
       custom_regions <- if (!is.null(global_filters)) {
@@ -928,6 +912,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
     })
 
     # Helper function to create domain comparison chart
+    # Sort Order: bars run from the highest value to the lowest, or the reverse
+    bar_order <- function() {
+      if (identical(input$sort_order, "asc")) "total ascending" else "total descending"
+    }
+
     create_domain_chart <- function(data, domain_key, chart_type = "bar") {
       domain <- DOMAINS[[domain_key]]
       indicators <- domain$indicators
@@ -980,7 +969,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
               )
             }
             p |> layout(
-              xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE),
+              xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE,
+                           categoryorder = bar_order()),
               yaxis = list(title = "", automargin = TRUE)
             )
           })
@@ -1017,7 +1007,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
                     showlegend = (i == 1),  # Only show legend on first chart
                     legendgroup = ~region,
                     hovertemplate = paste0("%{x}<br>", ind_name, ": %{y:.1f}<extra></extra>")) |>
-              layout(xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE))
+              layout(xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE,
+                           categoryorder = bar_order()))
           })
 
           subplot(plots, nrows = 1, shareY = FALSE, titleX = TRUE, margin = 0.05) |>

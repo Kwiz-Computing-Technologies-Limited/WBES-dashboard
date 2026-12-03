@@ -238,6 +238,35 @@ withheld_note <- function(rows, dimensions) {
     100 * n_out / nrow(rows), by, by)
 }
 
+#' Rename columns that older builds named for something they do not measure
+#'
+#' Builds before 3 Dec 2026 stored fin16 (% of firms naming access to finance
+#' a major constraint) as `loan_application_pct`, fin9 (share of working
+#' capital financed by other financing) as `overdraft_facility_pct` and fin22
+#' (% of firms using supplier or customer credit for working capital) as
+#' `days_to_get_loan`, and filled `IC.FRM.FINA.ZS`, the finance-obstacle code,
+#' with fin14 (credit lines). A firm table from such a build (processed.parquet
+#' is not in the repository) gets the right names and the right finance
+#' obstacle here. Tables already built with the new names pass unchanged.
+#'
+#' @param df A data frame from any build
+#' @return The data frame with current column names
+#' @export
+fix_legacy_columns <- function(df) {
+  if (is.null(df)) return(df)
+  renames <- c(loan_application_pct = "finance_obstacle_pct",
+               overdraft_facility_pct = "working_capital_other_pct",
+               days_to_get_loan = "supplier_credit_wc_pct")
+  for (old in names(renames)) {
+    new <- renames[[old]]
+    if (old %in% names(df) && !new %in% names(df)) names(df)[names(df) == old] <- new
+  }
+  if (all(c("finance_obstacle_pct", "IC.FRM.FINA.ZS") %in% names(df))) {
+    df[["IC.FRM.FINA.ZS"]] <- df[["finance_obstacle_pct"]]
+  }
+  df
+}
+
 #' Load precomputed artifacts into the app's data structure
 #'
 #' Reconstructs the same list shape as wbes_data::load_wbes_data() (minus the
@@ -271,7 +300,7 @@ load_precomputed <- function(data_path = here("data")) {
     path <- file.path(if (use_public) public else dir, paste0(tbl, ".parquet"))
     if (!file.exists(path)) path <- file.path(dir, paste0(tbl, ".parquet"))
     if (file.exists(path)) {
-      result[[tbl]] <- read_parquet(path, as_data_frame = TRUE)
+      result[[tbl]] <- fix_legacy_columns(read_parquet(path, as_data_frame = TRUE))
       log_info(sprintf("  loaded %s (%d rows)", tbl, nrow(result[[tbl]])))
     } else {
       result[[tbl]] <- NULL
@@ -285,11 +314,13 @@ load_precomputed <- function(data_path = here("data")) {
   processed_path <- if (aggregated_only) NULL else resolve_processed_path(data_path)
   cells_path <- file.path(if (use_public) public else dir, "processed_cells.parquet")
   if (!is.null(processed_path)) {
-    result$processed <- read_parquet(processed_path, as_data_frame = TRUE)
+    result$processed <- fix_legacy_columns(read_parquet(processed_path, as_data_frame = TRUE))
     result$firm_data_mode <- "firm"
     log_info(sprintf("  loaded processed (%d rows)", nrow(result$processed)))
   } else if (file.exists(cells_path)) {
-    result$processed <- expand_cells(read_parquet(cells_path, as_data_frame = TRUE))
+    result$processed <- fix_legacy_columns(
+      expand_cells(read_parquet(cells_path, as_data_frame = TRUE))
+    )
     result$firm_data_mode <- "aggregated"
     log_info(sprintf("  loaded processed from aggregated cells (%d rows)", nrow(result$processed)))
   } else {
