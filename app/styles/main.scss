@@ -42,6 +42,57 @@ $gray-700: #495057;
   &.active { background: rgba(255, 255, 255, 0.2) !important; }
 }
 
+// Desktop view navbar: keep the menu on top of the page.
+// The page holds both views, so the mobile view's Framework7 (shinyMobile)
+// stylesheet is loaded for the desktop view too. Its rules pin `.navbar` at 44px
+// high with z-index 500 and make every `button` 100% wide. On a narrow screen the
+// opened menu then spilled out of the green bar onto the white page, and the
+// filter inputs (z-index 1030) and map controls (1000) were drawn over it: the
+// options looked hidden behind the page. These rules give the desktop view's
+// navbar back to Bootstrap; the mobile view keeps its Framework7 navbar.
+.desktop-view-container > .navbar {
+  // Above the page's own layers (filters 1030, selectize lists 1031, map
+  // controls 1000) and below Bootstrap's modal backdrop (1050), so dialogs
+  // still cover it.
+  z-index: 1035;
+}
+
+// The "Mobile View" switch is a small corner button, not a full-width bar.
+.desktop-view-container .ui-switch-btn {
+  width: auto;
+}
+
+// Bootstrap folds this navbar into the menu button below 992px.
+@media (max-width: 991.98px) {
+  .desktop-view-container > .navbar {
+    // Grow with the opened menu, so its options sit on the green bar and push
+    // the page down, instead of spilling out over it.
+    height: auto;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+
+    // A long title shortens itself so the menu button stays on screen.
+    .navbar-brand {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .navbar-toggle {
+      flex: 0 0 auto;
+      width: auto;
+    }
+
+    // The groups (Profiles, Benchmarks, Domains) open inside the menu on a
+    // dark panel; keep their options, and the opened group's own label,
+    // readable there.
+    .dropdown-menu > li > a,
+    .navbar-nav .dropdown-toggle.show {
+      color: #fff;
+    }
+  }
+}
+
 // Cards
 .card {
   border: none;
