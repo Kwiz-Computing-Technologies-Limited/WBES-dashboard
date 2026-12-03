@@ -340,7 +340,7 @@ ui <- function(id) {
                 description = paste(
                   "Circles mark the compared countries, sized by the finance measure chosen in Map",
                   "Indicator (credit line, bank account, loan rejection or collateral, all %);",
-                  "larger means higher. The legend gives the color scale."
+                  "bigger, darker circles mean higher values."
                 )
               ))
             ),
@@ -471,7 +471,7 @@ ui <- function(id) {
                 description = paste(
                   "A circle sits on each compared country, scaled to the measure chosen in Map",
                   "Indicator: female ownership, female workers or workforce as an obstacle (%).",
-                  "Bigger means higher; the legend explains the colors."
+                  "Bigger, darker circles mean higher values."
                 )
               ))
             ),
@@ -755,7 +755,7 @@ ui <- function(id) {
                     card_header(icon("ship"), "Trade & Investment"),
                     card_body(
                       chart_with_download(
-                        ns, "macro_trade_chart", height = "300px", title = "Exports, Imports & FDI",
+                        ns, "macro_trade_chart", height = "300px", title = "Exports and Imports",
                         description = paste(
                           "Exports and imports of goods and services, each as a % of GDP, as two",
                           "bars per compared country from World Bank data. Countries are sorted by",
@@ -1193,11 +1193,11 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       indicator <- if (!is.null(input$infra_map_indicator)) input$infra_map_indicator else "power_outages_per_month"
       palette_info <- switch(indicator,
-        "power_outages_per_month" = list(palette = "Reds", label = "Power Outages/Month", reverse = TRUE),
-        "avg_outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (hrs)", reverse = TRUE),
-        "firms_with_generator_pct" = list(palette = "Oranges", label = "Firms with Generator (%)", reverse = FALSE),
-        "water_insufficiency_pct" = list(palette = "Blues", label = "Water Insufficiency (%)", reverse = TRUE),
-        list(palette = "Reds", label = indicator, reverse = FALSE)
+        "power_outages_per_month" = list(palette = "Reds", label = "Power Outages/Month"),
+        "avg_outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (hrs)"),
+        "firms_with_generator_pct" = list(palette = "Oranges", label = "Firms with Generator (%)"),
+        "water_insufficiency_pct" = list(palette = "Blues", label = "Water Insufficiency (%)"),
+        list(palette = "Reds", label = indicator)
       )
 
       create_wbes_map(
@@ -1205,8 +1205,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         coordinates = coords,
         indicator_col = indicator,
         indicator_label = palette_info$label,
-        color_palette = palette_info$palette,
-        reverse_colors = palette_info$reverse
+        color_palette = palette_info$palette
       )
     })
 
@@ -1367,29 +1366,31 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       indicator <- if (!is.null(input$finance_map_indicator)) input$finance_map_indicator else "firms_with_credit_line_pct"
       palette_info <- switch(indicator,
-        "firms_with_credit_line_pct" = list(palette = "Greens", label = "Credit Access (%)", reverse = FALSE),
-        "firms_with_bank_account_pct" = list(palette = "Blues", label = "Bank Account (%)", reverse = FALSE),
-        "loan_rejection_rate_pct" = list(palette = "Reds", label = "Loan Rejection (%)", reverse = TRUE),
-        "collateral_required_pct" = list(palette = "YlOrRd", label = "Collateral Required (%)", reverse = TRUE),
-        list(palette = "Blues", label = indicator, reverse = FALSE)
+        "firms_with_credit_line_pct" = list(palette = "Greens", label = "Credit Access (%)"),
+        "firms_with_bank_account_pct" = list(palette = "Blues", label = "Bank Account (%)"),
+        "loan_rejection_rate_pct" = list(palette = "Reds", label = "Loan Rejection (%)"),
+        "collateral_required_pct" = list(palette = "YlOrRd", label = "Collateral Required (%)"),
+        list(palette = "Blues", label = indicator)
       )
 
       create_wbes_map(data = data, coordinates = coords, indicator_col = indicator,
-                      indicator_label = palette_info$label, color_palette = palette_info$palette, reverse_colors = palette_info$reverse)
+                      indicator_label = palette_info$label, color_palette = palette_info$palette)
     })
 
     output$finance_access_gap <- renderPlotly({
       req(comparison_data())
       data <- comparison_data()
       create_scatter_with_trend(data, "firms_with_credit_line_pct", "capacity_utilization_pct",
-                                "Credit Access %", "Capacity Utilization %", "Credit vs Performance")
+                                x_label = "Credit Access %", y_label = "Capacity Utilization %",
+                                title = "Credit vs Performance")
     })
 
     output$finance_collateral_burden <- renderPlotly({
       req(comparison_data())
       data <- comparison_data()
       create_scatter_with_trend(data, "collateral_required_pct", "loan_rejection_rate_pct",
-                                "Collateral Required %", "Loan Rejection %", "Collateral vs Rejection")
+                                x_label = "Collateral Required %", y_label = "Loan Rejection %",
+                                title = "Collateral vs Rejection")
     })
 
     output$finance_insights <- renderUI({
@@ -1491,27 +1492,29 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       indicator <- if (!is.null(input$governance_map_indicator)) input$governance_map_indicator else "bribery_incidence_pct"
       palette_info <- switch(indicator,
-        "bribery_incidence_pct" = list(palette = "Reds", label = "Bribery Incidence (%)", reverse = TRUE, col = "IC.FRM.BRIB.ZS"),
-        "corruption_obstacle_pct" = list(palette = "YlOrRd", label = "Corruption Obstacle (%)", reverse = TRUE, col = "IC.FRM.CORR.ZS"),
-        "mgmt_time_regulations_pct" = list(palette = "Oranges", label = "Mgmt Time on Regulations (%)", reverse = TRUE, col = "mgmt_time_regulations_pct"),
-        list(palette = "Reds", label = indicator, reverse = TRUE, col = indicator)
+        "bribery_incidence_pct" = list(palette = "Reds", label = "Bribery Incidence (%)", col = "IC.FRM.BRIB.ZS"),
+        "corruption_obstacle_pct" = list(palette = "YlOrRd", label = "Corruption Obstacle (%)", col = "IC.FRM.CORR.ZS"),
+        "mgmt_time_regulations_pct" = list(palette = "Oranges", label = "Mgmt Time on Regulations (%)", col = "mgmt_time_regulations_pct"),
+        list(palette = "Reds", label = indicator, col = indicator)
       )
 
       # Try the mapped column first, fallback to indicator name
       col_to_use <- if (palette_info$col %in% names(data)) palette_info$col else indicator
-      create_wbes_map(data, coords, col_to_use, palette_info$label, palette_info$palette, palette_info$reverse)
+      create_wbes_map(data, coords, col_to_use, palette_info$label, palette_info$palette)
     })
 
     output$governance_bribery_vs_corruption <- renderPlotly({
       req(comparison_data())
       create_scatter_with_trend(comparison_data(), "IC.FRM.CORR.ZS", "IC.FRM.BRIB.ZS",
-                                "Corruption %", "Bribery %", "Corruption vs Bribery")
+                                x_label = "Corruption %", y_label = "Bribery %",
+                                title = "Corruption vs Bribery")
     })
 
     output$governance_regulatory_burden <- renderPlotly({
       req(comparison_data())
       create_scatter_with_trend(comparison_data(), "mgmt_time_regulations_pct", "capacity_utilization_pct",
-                                "Mgmt Time on Regulations %", "Capacity %", "Regulations vs Performance")
+                                x_label = "Mgmt Time on Regulations %", y_label = "Capacity %",
+                                title = "Regulations vs Performance")
     })
 
     output$governance_insights <- renderUI({
@@ -1613,25 +1616,27 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       indicator <- if (!is.null(input$workforce_map_indicator)) input$workforce_map_indicator else "female_ownership_pct"
       palette_info <- switch(indicator,
-        "female_ownership_pct" = list(palette = "Purples", label = "Female Ownership (%)", reverse = FALSE),
-        "female_workers_pct" = list(palette = "PuRd", label = "Female Workers (%)", reverse = FALSE),
-        "workforce_obstacle_pct" = list(palette = "YlOrRd", label = "Workforce Obstacle (%)", reverse = TRUE),
-        list(palette = "Purples", label = indicator, reverse = FALSE)
+        "female_ownership_pct" = list(palette = "Purples", label = "Female Ownership (%)"),
+        "female_workers_pct" = list(palette = "PuRd", label = "Female Workers (%)"),
+        "workforce_obstacle_pct" = list(palette = "YlOrRd", label = "Workforce Obstacle (%)"),
+        list(palette = "Purples", label = indicator)
       )
 
-      create_wbes_map(data, coords, indicator, palette_info$label, palette_info$palette, palette_info$reverse)
+      create_wbes_map(data, coords, indicator, palette_info$label, palette_info$palette)
     })
 
     output$workforce_gender_gap <- renderPlotly({
       req(comparison_data())
       create_scatter_with_trend(comparison_data(), "female_ownership_pct", "female_workers_pct",
-                                "Female Ownership %", "Female Workers %", "Ownership vs Workers")
+                                x_label = "Female Ownership %", y_label = "Female Workers %",
+                                title = "Ownership vs Workers")
     })
 
     output$workforce_obstacle_correlation <- renderPlotly({
       req(comparison_data())
       create_scatter_with_trend(comparison_data(), "workforce_obstacle_pct", "capacity_utilization_pct",
-                                "Workforce Obstacle %", "Capacity %", "Workforce Issues vs Performance")
+                                x_label = "Workforce Obstacle %", y_label = "Capacity %",
+                                title = "Workforce Issues vs Performance")
     })
 
     output$workforce_insights <- renderUI({
@@ -1740,26 +1745,28 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       indicator <- if (!is.null(input$performance_map_indicator)) input$performance_map_indicator else "capacity_utilization_pct"
       palette_info <- switch(indicator,
-        "capacity_utilization_pct" = list(palette = "Greens", label = "Capacity Utilization (%)", reverse = FALSE),
-        "export_firms_pct" = list(palette = "Blues", label = "Export Firms (%)", reverse = FALSE),
-        "export_share_pct" = list(palette = "BuGn", label = "Export Share (%)", reverse = FALSE),
-        "annual_sales_growth_pct" = list(palette = "YlGn", label = "Sales Growth (%)", reverse = FALSE),
-        list(palette = "Greens", label = indicator, reverse = FALSE)
+        "capacity_utilization_pct" = list(palette = "Greens", label = "Capacity Utilization (%)"),
+        "export_firms_pct" = list(palette = "Blues", label = "Export Firms (%)"),
+        "export_share_pct" = list(palette = "BuGn", label = "Export Share (%)"),
+        "annual_sales_growth_pct" = list(palette = "YlGn", label = "Sales Growth (%)"),
+        list(palette = "Greens", label = indicator)
       )
 
-      create_wbes_map(data, coords, indicator, palette_info$label, palette_info$palette, palette_info$reverse)
+      create_wbes_map(data, coords, indicator, palette_info$label, palette_info$palette)
     })
 
     output$performance_capacity_vs_exports <- renderPlotly({
       req(comparison_data())
       create_scatter_with_trend(comparison_data(), "capacity_utilization_pct", "export_firms_pct",
-                                "Capacity %", "Export Firms %", "Capacity vs Exports")
+                                x_label = "Capacity %", y_label = "Export Firms %",
+                                title = "Capacity vs Exports")
     })
 
     output$performance_growth_distribution <- renderPlotly({
       req(comparison_data())
       create_scatter_with_trend(comparison_data(), "export_share_pct", "annual_sales_growth_pct",
-                                "Export Share %", "Sales Growth %", "Exports vs Growth")
+                                x_label = "Export Share %", y_label = "Sales Growth %",
+                                title = "Exports vs Growth")
     })
 
     output$performance_insights <- renderUI({
@@ -1854,24 +1861,26 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       indicator <- if (!is.null(input$crime_map_indicator)) input$crime_map_indicator else "crime_obstacle_pct"
       palette_info <- switch(indicator,
-        "crime_obstacle_pct" = list(palette = "Reds", label = "Crime Obstacle (%)", reverse = TRUE),
-        "security_costs_pct" = list(palette = "Oranges", label = "Security Costs (% Sales)", reverse = TRUE),
-        list(palette = "Reds", label = indicator, reverse = TRUE)
+        "crime_obstacle_pct" = list(palette = "Reds", label = "Crime Obstacle (%)"),
+        "security_costs_pct" = list(palette = "Oranges", label = "Security Costs (% Sales)"),
+        list(palette = "Reds", label = indicator)
       )
 
-      create_wbes_map(data, coords, indicator, palette_info$label, palette_info$palette, palette_info$reverse)
+      create_wbes_map(data, coords, indicator, palette_info$label, palette_info$palette)
     })
 
     output$crime_vs_security_cost <- renderPlotly({
       req(comparison_data())
       create_scatter_with_trend(comparison_data(), "crime_obstacle_pct", "security_costs_pct",
-                                "Crime Obstacle %", "Security Costs %", "Crime vs Security Costs")
+                                x_label = "Crime Obstacle %", y_label = "Security Costs %",
+                                title = "Crime vs Security Costs")
     })
 
     output$crime_impact_performance <- renderPlotly({
       req(comparison_data())
       create_scatter_with_trend(comparison_data(), "crime_obstacle_pct", "capacity_utilization_pct",
-                                "Crime Obstacle %", "Capacity %", "Crime vs Performance")
+                                x_label = "Crime Obstacle %", y_label = "Capacity %",
+                                title = "Crime vs Performance")
     })
 
     output$crime_insights <- renderUI({
@@ -2044,7 +2053,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       card(card_body(class = "text-center",
         h4(class = if (!is.na(avg_val) && avg_val >= 0) "text-success mb-0" else "text-danger mb-0",
            if (!is.na(avg_val)) paste0(round(avg_val, 1), "%") else "N/A"),
-        p(class = "text-muted small mb-0", "Avg GDP Growth")
+        p(class = "text-muted small mb-0", "Avg GDP per Capita Growth")
       ))
     })
 
@@ -2148,7 +2157,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       # Prepare data with sorting
       indicator_codes <- c("NY.GDP.PCAP.CD", "NY.GDP.PCAP.KD.ZG", "FP.CPI.TOTL.ZG")
-      indicator_labels <- c("GDP/Capita ($100s)", "GDP Growth %", "Inflation %")
+      indicator_labels <- c("GDP/Capita ($100s)", "GDP per Capita Growth %", "Inflation %")
       chart_df <- prepare_wb_chart_data(wb_data, indicator_codes, indicator_labels)
 
       if (is.null(chart_df)) {
@@ -2212,8 +2221,9 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         plot_ly() |>
           add_trace(x = chart_df$country, y = chart_df[["GDP/Capita ($100s)"]],
                     name = "GDP/Capita ($100s)", type = "bar", marker = list(color = colors[1])) |>
-          add_trace(x = chart_df$country, y = chart_df[["GDP Growth %"]],
-                    name = "GDP Growth %", type = "bar", marker = list(color = colors[2])) |>
+          add_trace(x = chart_df$country, y = chart_df[["GDP per Capita Growth %"]],
+                    name = "GDP per Capita Growth %", type = "bar",
+                    marker = list(color = colors[2])) |>
           add_trace(x = chart_df$country, y = chart_df[["Inflation %"]],
                     name = "Inflation %", type = "bar", marker = list(color = colors[3])) |>
           layout(
@@ -2996,7 +3006,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       indicators <- c(
         "gdp_per_capita" = "GDP per Capita",
-        "gdp_growth" = "GDP Growth",
+        "gdp_growth" = "GDP per Capita Growth",
         "inflation" = "Inflation"
       )
 

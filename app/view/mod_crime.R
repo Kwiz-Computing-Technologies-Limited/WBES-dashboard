@@ -74,8 +74,8 @@ ui <- function(id) {
               ns, "crime_map", height = "400px", title = "Crime & Security Indicators by Country",
               description = paste(
                 "Each circle is a country in view, sized by the indicator chosen above: crime as a",
-                "major obstacle (% of firms) or security costs (% of sales). Bigger circles mean",
-                "higher values; match colors to the legend."
+                "major obstacle (% of firms) or security costs (% of sales). Bigger, darker circles",
+                "mean higher values."
               )
             )
           )
@@ -216,8 +216,8 @@ ui <- function(id) {
               ns, "risk_distribution", height = "350px", title = "Risk Distribution",
               description = paste(
                 "Each slice is the share of countries in view in one crime risk band, set by the",
-                "share of firms naming crime a major obstacle: high above 30%, medium above 15% up",
-                "to 30%, low 15% or less."
+                "share of firms naming crime a major obstacle: high (red) above 30%, medium",
+                "(orange) above 15% up to 30%, low (green) 15% or less."
               )
             )
           )
@@ -271,9 +271,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Determine color palette based on indicator
       palette_info <- switch(indicator,
-        "crime_obstacle_pct" = list(palette = "Reds", reverse = TRUE, label = "Crime as Obstacle (%)"),
-        "security_costs_pct" = list(palette = "Oranges", reverse = TRUE, label = "Security Costs (% Sales)"),
-        list(palette = "Reds", reverse = TRUE, label = indicator)
+        "crime_obstacle_pct" = list(palette = "Reds", label = "Crime as Obstacle (%)"),
+        "security_costs_pct" = list(palette = "Oranges", label = "Security Costs (% Sales)"),
+        list(palette = "Reds", label = indicator)
       )
 
       create_wbes_map(
@@ -281,8 +281,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = indicator,
         indicator_label = palette_info$label,
-        color_palette = palette_info$palette,
-        reverse_colors = palette_info$reverse
+        color_palette = palette_info$palette
       )
     })
 
@@ -592,7 +591,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       if (is.null(d) || !"IC.FRM.CRIM.ZS" %in% names(d)) return(NULL)
 
+      # Countries without a crime answer are left out (they once counted as low).
+      bands <- c("High Risk", "Medium Risk", "Low Risk")
+      band_colors <- c("High Risk" = "#dc3545", "Medium Risk" = "#F4A460", "Low Risk" = "#2E7D32")
       d <- d |>
+        filter(!is.na(IC.FRM.CRIM.ZS)) |>
         mutate(
           risk_level = case_when(
             IC.FRM.CRIM.ZS > 30 ~ "High Risk",
@@ -602,10 +605,12 @@ server <- function(id, wbes_data, global_filters = NULL) {
         ) |>
         group_by(risk_level) |>
         summarise(count = n())
+      d <- d[order(match(d$risk_level, bands)), ]
 
+      # Each band keeps its own color whichever bands are present: high is red
       plot_ly(d, labels = ~risk_level, values = ~count,
-              type = "pie",
-              marker = list(colors = c("#2E7D32", "#F4A460", "#dc3545"))) |>
+              type = "pie", sort = FALSE,
+              marker = list(colors = unname(band_colors[d$risk_level]))) |>
         layout(
           showlegend = TRUE,
           paper_bgcolor = "rgba(0,0,0,0)"

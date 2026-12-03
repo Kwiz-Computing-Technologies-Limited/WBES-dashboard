@@ -403,7 +403,7 @@ get_wb_databank_indicators <- function() {
     # Tier 1 - Essential Macro Context
     economic = c(
       "NY.GDP.PCAP.CD",   # GDP per capita
-      "NY.GDP.PCAP.KD.ZG", # GDP growth
+      "NY.GDP.PCAP.KD.ZG", # GDP per capita growth
       "FP.CPI.TOTL.ZG",   # Inflation
       "NY.GNP.PCAP.CD"    # GNI per capita
     ),
@@ -1014,7 +1014,7 @@ get_wb_indicator_label <- function(indicator_code) {
   labels <- list(
     # Economic
     "NY.GDP.PCAP.CD" = "GDP per Capita",
-    "NY.GDP.PCAP.KD.ZG" = "GDP Growth",
+    "NY.GDP.PCAP.KD.ZG" = "GDP per Capita Growth",
     "FP.CPI.TOTL.ZG" = "Inflation Rate",
     "NY.GNP.PCAP.CD" = "GNI per Capita",
     # Trade

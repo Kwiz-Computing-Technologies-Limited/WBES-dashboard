@@ -92,9 +92,9 @@ ui <- function(id) {
             map_with_caption(
               ns, "corruption_map", height = "400px", title = "Corruption Indicators by Country",
               description = paste(
-                "Each circle is a country in view, sized by the indicator chosen above, so bigger",
-                "circles mean a higher share of firms. The legend gives the color for each value;",
-                "tap or click a circle to see its figure."
+                "Each circle is a country in view, sized and colored by the indicator chosen above:",
+                "bigger, darker circles mean a higher share of firms. Tap or click a circle to see",
+                "its figure."
               )
             )
           )
@@ -142,10 +142,11 @@ ui <- function(id) {
       class = "mb-4",
       column(6,
         card(
-          card_header(icon("project-diagram"), " Corruption vs. Business Growth"),
+          card_header(icon("project-diagram"), " Corruption vs. Capacity Utilization"),
           card_body(
             chart_with_download(
-              ns, "scatter_growth", height = "350px", title = "Corruption vs. Business Growth",
+              ns, "scatter_growth", height = "350px",
+              title = "Corruption vs. Capacity Utilization",
               description = paste(
                 "Each dot is a country in view: corruption as a major obstacle (% of firms)",
                 "across, capacity utilization (%) up, redder for more corruption. A dashed trend",
@@ -157,10 +158,11 @@ ui <- function(id) {
       ),
       column(6,
         card(
-          card_header(icon("chart-line"), " Corruption vs. Investment"),
+          card_header(icon("chart-line"), " Corruption vs. Access to Finance"),
           card_body(
             chart_with_download(
-              ns, "scatter_investment", height = "350px", title = "Corruption vs. Investment",
+              ns, "scatter_investment", height = "350px",
+              title = "Corruption vs. Access to Finance",
               description = paste(
                 "Dots are countries colored by region, with corruption as an obstacle (% of firms)",
                 "across and access to finance as an obstacle (% of firms) up. A dashed trend line",
@@ -308,9 +310,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Determine color palette based on indicator
       palette_info <- switch(indicator,
-        "corruption_obstacle_pct" = list(palette = "Reds", reverse = TRUE, label = "Corruption as Obstacle (%)"),
-        "bribery_incidence_pct" = list(palette = "Oranges", reverse = TRUE, label = "Bribery Incidence (%)"),
-        list(palette = "Reds", reverse = TRUE, label = indicator)
+        "corruption_obstacle_pct" = list(palette = "Reds", label = "Corruption as Obstacle (%)"),
+        "bribery_incidence_pct" = list(palette = "Oranges", label = "Bribery Incidence (%)"),
+        list(palette = "Reds", label = indicator)
       )
 
       create_wbes_map(
@@ -318,8 +320,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = indicator,
         indicator_label = palette_info$label,
-        color_palette = palette_info$palette,
-        reverse_colors = palette_info$reverse
+        color_palette = palette_info$palette
       )
     })
 

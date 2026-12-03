@@ -144,7 +144,7 @@ ui <- function(id) {
           card_header(icon("sliders-h"), "Comparison Settings"),
           card_body(
             fluidRow(
-              column(4,
+              column(6,
                 selectizeInput(
                   ns("sizes_compare"),
                   "Select Firm Sizes to Compare",
@@ -179,11 +179,6 @@ ui <- function(id) {
                   "Chart Type",
                   choices = c("Bar Chart" = "bar", "Radar Chart" = "radar", "Heatmap" = "heatmap")
                 )
-              ),
-              column(2,
-                actionButton(ns("compare_btn"), "Update Comparison",
-                             icon = icon("sync"),
-                             class = "btn-kwiz-primary w-100 mt-4")
               )
             )
           )
@@ -737,6 +732,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
     })
 
     # Helper: create domain chart
+    # Sort Order: bars run from the highest value to the lowest, or the reverse
+    bar_order <- function() {
+      if (identical(input$sort_order, "asc")) "total ascending" else "total descending"
+    }
+
     create_domain_chart <- function(data, domain_key, chart_type = "bar") {
       domain <- DOMAINS[[domain_key]]
       indicators <- domain$indicators
@@ -789,7 +789,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
               )
             }
             p |> layout(
-              xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE),
+              xaxis = list(title = ind_name, tickangle = -45, automargin = TRUE,
+                           categoryorder = bar_order()),
               yaxis = list(title = "", automargin = TRUE)
             )
           })
@@ -814,7 +815,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
             plot_ly(data, x = ~firm_size, y = y_vals, type = "bar",
                     marker = list(color = "#1B6B5F"), name = ind_name,
-                    hovertemplate = paste0(ind_name, ": %{y:.1f}<extra></extra>"))
+                    hovertemplate = paste0(ind_name, ": %{y:.1f}<extra></extra>")) |>
+              layout(xaxis = list(categoryorder = bar_order()))
           })
 
           subplot(plots, nrows = 1, shareY = FALSE, titleX = TRUE) |>

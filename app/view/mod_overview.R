@@ -20,7 +20,8 @@ box::use(
  app/logic/shared_filters[apply_common_filters],
  app/logic/custom_regions[filter_by_region],
  app/logic/country_data[country_values, with_coordinates],
- app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
+ app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
+ app/logic/wbes_map[indicator_unit]
 )
 
 # Helper function to create chart container with download button and caption
@@ -426,7 +427,7 @@ server <- function(id, wbes_data, global_filters = NULL, root_session = NULL) {
            opacity = 0.9,
            popup = ~paste0(
              "<strong>", country, "</strong><br>",
-             label, ": ", round(get(indicator), 1),
+             label, ": ", round(get(indicator), 1), indicator_unit(indicator)$popup,
              if ("region" %in% names(data)) paste0("<br>Region: ", region) else ""
            ),
            label = ~country
@@ -437,7 +438,7 @@ server <- function(id, wbes_data, global_filters = NULL, root_session = NULL) {
            values = ~get(indicator),
            title = label,
            opacity = 0.8,
-           labFormat = labelFormat(suffix = if (grepl("pct", indicator)) "%" else "")
+           labFormat = labelFormat(suffix = indicator_unit(indicator)$legend)
          )
      } else {
        leaflet() |>

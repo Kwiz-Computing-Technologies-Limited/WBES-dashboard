@@ -290,10 +290,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Determine color palette based on indicator
       palette_info <- switch(indicator,
-        "capacity_utilization_pct" = list(palette = "Greens", reverse = FALSE, label = "Capacity Utilization (%)"),
-        "export_firms_pct" = list(palette = "Blues", reverse = FALSE, label = "Export Firms (%)"),
-        "annual_sales_growth_pct" = list(palette = "Greens", reverse = FALSE, label = "Annual Sales Growth (%)"),
-        list(palette = "Greens", reverse = FALSE, label = indicator)
+        "capacity_utilization_pct" = list(palette = "Greens", label = "Capacity Utilization (%)"),
+        "export_firms_pct" = list(palette = "Blues", label = "Export Firms (%)"),
+        "annual_sales_growth_pct" = list(palette = "Greens", label = "Annual Sales Growth (%)"),
+        list(palette = "Greens", label = indicator)
       )
 
       create_wbes_map(
@@ -301,8 +301,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = indicator,
         indicator_label = palette_info$label,
-        color_palette = palette_info$palette,
-        reverse_colors = palette_info$reverse
+        color_palette = palette_info$palette
       )
     })
 

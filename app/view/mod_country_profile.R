@@ -28,7 +28,7 @@ box::use(
     get_wb_indicator_label,
     get_wb_databank_indicators
   ],
-  app/logic/survey_charts[electricity_source_pie, finance_use_chart]
+  app/logic/survey_charts[electricity_source_pie, finance_use_chart, digital_chart]
 )
 
 # Helper function to create chart container with download button and caption
@@ -204,11 +204,10 @@ ui <- function(id) {
               column(6,
                 tagList(
                   chart_with_download(
-                    ns, "infra_chart4", height = "300px", title = "Internet & Telecom Access",
+                    ns, "infra_chart4", height = "300px", title = "Digital Connectivity",
                     description = paste(
-                      "The bar is the share of the selected country's firms with their own",
-                      "website, on a 0 to 100% scale. Bars for internet access and email use",
-                      "appear only where the data hold them."
+                      "Two bars for the selected country: the share of its firms with their own",
+                      "website and the share that had internet disruptions, from 0 to 100%."
                     )
                   )
                 )
@@ -255,7 +254,7 @@ ui <- function(id) {
               column(6,
                 tagList(
                   chart_with_download(
-                    ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type",
+                    ns, "gov_chart1", height = "300px", title = "Corruption and Bribery",
                     description = paste(
                       "Two bars for the selected country: the % of firms that call corruption a",
                       "major obstacle and the % that met at least one bribe request. Bars shade",
@@ -300,7 +299,7 @@ ui <- function(id) {
               column(6,
                 tagList(
                   chart_with_download(
-                    ns, "workforce_chart2", height = "300px", title = "Training & Development",
+                    ns, "workforce_chart2", height = "300px", title = "Workforce Quality Index",
                     description = paste(
                       "The dial is 100 minus the % of the selected country's firms that call an",
                       "inadequately educated workforce a major obstacle, so higher is better.",
@@ -621,8 +620,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         coordinates = coords,
         indicator_col = input$map_indicator,
         indicator_label = indicator_label,
-        color_palette = "YlOrRd",
-        reverse_colors = FALSE
+        color_palette = "YlOrRd"
       )
     })
 
@@ -1237,60 +1235,10 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       }
     })
 
+    # Digital connectivity: own website (t5) and internet disruptions (in21)
     output$infra_chart4 <- renderPlotly({
       req(country_data())
-      d <- country_data()
-
-      # Telecommunications metrics - convert to numeric with fallbacks
-      metrics <- list()
-      if ("internet_access_pct" %in% names(d) && !is.na(d$internet_access_pct[1])) {
-        metrics$`Internet Access` <- as.numeric(d$internet_access_pct[1])
-      } else if ("c9" %in% names(d) && !is.na(d$c9[1])) {
-        metrics$`Internet Access` <- as.numeric(d$c9[1])
-      }
-
-      if ("website_pct" %in% names(d) && !is.na(d$website_pct[1])) {
-        metrics$`Has Website` <- as.numeric(d$website_pct[1])
-      } else if ("c10" %in% names(d) && !is.na(d$c10[1])) {
-        metrics$`Has Website` <- as.numeric(d$c10[1])
-      }
-
-      if ("email_usage_pct" %in% names(d) && !is.na(d$email_usage_pct[1])) {
-        metrics$`Email Usage` <- as.numeric(d$email_usage_pct[1])
-      } else if ("c11" %in% names(d) && !is.na(d$c11[1])) {
-        metrics$`Email Usage` <- as.numeric(d$c11[1])
-      }
-
-      if (length(metrics) > 0) {
-        plot_data <- data.frame(
-          metric = names(metrics),
-          pct = unlist(metrics),
-          stringsAsFactors = FALSE
-        )
-
-        plot_ly(plot_data,
-                x = ~metric,
-                y = ~pct,
-                type = "bar",
-                marker = list(color = "#1B6B5F")) |>
-          layout(
-            title = list(text = "Digital Connectivity (%)", font = list(size = 14)),
-            yaxis = list(title = "% of Firms", range = c(0, 100)),
-            xaxis = list(title = ""),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          ) |>
-          config(displayModeBar = FALSE)
-      } else {
-        plot_ly() |>
-          layout(
-            annotations = list(
-              text = "No telecommunications data available",
-              xref = "paper", yref = "paper",
-              x = 0.5, y = 0.5, showarrow = FALSE
-            ),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          )
-      }
+      digital_chart(country_data())
     })
 
     # Workforce Charts
@@ -1599,7 +1547,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       }
     })
 
-    # Time Series - enhanced with national GDP growth overlay
+    # Time Series - enhanced with national GDP per capita growth overlay
     output$time_series <- renderPlotly({
       req(wbes_data(), input$country_select)
 
@@ -1621,7 +1569,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
                   type = "scatter", mode = "lines+markers",
                   line = list(color = "#6C757D"))
 
-      # Try to add World Bank GDP growth data as overlay
+      # Try to add World Bank GDP per capita growth data as overlay
       tryCatch({
         country_mapping <- map_wbes_countries_to_iso3(input$country_select)
         iso3_code <- country_mapping$iso3c[1]
@@ -1629,7 +1577,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         if (!is.na(iso3_code)) {
           box::use(wbstats[wb_data])
 
-          # Fetch GDP growth for the same period
+          # Fetch GDP per capita growth for the same period
           gdp_data <- wb_data(
             indicator = "NY.GDP.PCAP.KD.ZG",
             country = iso3_code,
@@ -1638,13 +1586,13 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
           )
 
           if (!is.null(gdp_data) && nrow(gdp_data) > 0) {
-            # Add GDP growth on secondary y-axis
+            # Add GDP per capita growth on secondary y-axis
             p <- p |>
               add_trace(
                 data = gdp_data,
                 x = ~date,
                 y = ~`NY.GDP.PCAP.KD.ZG`,
-                name = "GDP Growth % (WB)",
+                name = "GDP per Capita Growth % (WB)",
                 type = "scatter",
                 mode = "lines+markers",
                 line = list(color = "#9C27B0", dash = "dash"),
@@ -1658,11 +1606,11 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       p |>
         layout(
-          title = list(text = "WBES Indicators + National GDP Growth", font = list(size = 16)),
+          title = list(text = "WBES Indicators + GDP per Capita Growth", font = list(size = 16)),
           xaxis = list(title = "Year"),
           yaxis = list(title = "WBES Value", side = "left"),
           yaxis2 = list(
-            title = "GDP Growth %",
+            title = "GDP per Capita Growth %",
             overlaying = "y",
             side = "right",
             showgrid = FALSE
@@ -1749,7 +1697,8 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
                 style = if (!is.null(wb_data[["NY.GDP.PCAP.KD.ZG"]]) && !is.na(wb_data[["NY.GDP.PCAP.KD.ZG"]]) && wb_data[["NY.GDP.PCAP.KD.ZG"]] >= 0) "color: #2E7D32;" else "color: #dc3545;",
                 get_val("NY.GDP.PCAP.KD.ZG")
               ),
-              tags$div(class = "kpi-label", paste("GDP Growth", get_year("NY.GDP.PCAP.KD.ZG")))
+              tags$div(class = "kpi-label",
+                       paste("GDP per Capita Growth", get_year("NY.GDP.PCAP.KD.ZG")))
             )
           ),
           column(3,
@@ -2140,7 +2089,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         }
 
         plot_ly(trend_data, x = ~date) |>
-          add_trace(y = ~`NY.GDP.PCAP.KD.ZG`, name = "GDP Growth %",
+          add_trace(y = ~`NY.GDP.PCAP.KD.ZG`, name = "GDP per Capita Growth %",
                     type = "scatter", mode = "lines+markers",
                     line = list(color = "#1B6B5F")) |>
           add_trace(y = ~`FP.CPI.TOTL.ZG`, name = "Inflation %",

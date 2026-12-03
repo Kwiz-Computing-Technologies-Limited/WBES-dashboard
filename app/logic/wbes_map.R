@@ -57,14 +57,62 @@ normalize_country_name <- function(name) {
   return(name)
 }
 
+#' The unit an indicator is measured in, for map popups and legends
+#'
+#' Most indicators are shares of firms (%), but outages are counted per month,
+#' durations are in hours or days, and some shares are of sales, of a loan's
+#' value or of electricity used. A map must not put "%" after all of them.
+#'
+#' @param col Indicator column name
+#' @return list(popup = text after a value in a popup, legend = legend suffix)
+#' @export
+indicator_unit <- function(col) {
+  unit <- function(popup, legend = popup) list(popup = popup, legend = legend)
+  if (col %in% c("power_outages_per_month", "IC.FRM.OUTG.ZS", "water_shortages_per_month")) {
+    return(unit(" a month", ""))
+  }
+  if (grepl("_hrs$", col)) return(unit(" hours", " h"))
+  if (grepl("^days_", col)) return(unit(" days", " d"))
+  if (col %in% c("security_costs_pct", "IC.FRM.SECU.ZS", "crime_losses_pct", "export_share_pct")) {
+    return(unit("% of sales", "%"))
+  }
+  if (col == "collateral_required_pct") return(unit("% of the loan's value", "%"))
+  if (col == "generator_share_pct") return(unit("% of electricity", "%"))
+  if (col == "mgmt_time_regulations_pct") return(unit("% of management time", "%"))
+  if (col == "capacity_utilization_pct" || col == "IC.FRM.CAPU.ZS") return(unit("% of capacity", "%"))
+  if (col == "annual_sales_growth_pct") return(unit("% a year", "%"))
+  if (col == "transport_perception_index") return(unit(" (index, 0 to 100)", ""))
+  if (grepl("_pct$|_obstacle$|^IC[.]FRM[.].*[.]ZS$", col)) return(unit("% of firms", "%"))
+  unit("", "")
+}
+
+#' Colors for a map: light for low values, dark for high
+#'
+#' Circles grow with the value, so the color darkens with it too: the biggest
+#' circle is always the darkest. (Maps once reversed some palettes, giving the
+#' biggest circles the palest colors.)
+#'
+#' @param values Indicator values
+#' @param palette A sequential ColorBrewer palette name
+#' @return A leaflet color function over the values' range
+#' @export
+map_color_fn <- function(values, palette = "YlOrRd") {
+  colorNumeric(
+    palette = brewer.pal(9, palette),
+    domain = range(values, na.rm = TRUE),
+    na.color = "#CCCCCC"
+  )
+}
+
 #' Create interactive map for WBES data
 #'
 #' @param data Data frame with country-level data
 #' @param coordinates Data frame with country coordinates (lat, lon, country)
 #' @param indicator_col Name of indicator column to visualize
 #' @param indicator_label Human-readable label for indicator
-#' @param color_palette Color palette ("Blues", "Reds", "Greens", "YlOrRd", etc.)
-#' @param reverse_colors Reverse color scale (TRUE for "higher is worse" indicators)
+#' @param color_palette Sequential palette ("Blues", "Reds", "Greens", "YlOrRd", etc.);
+#'   higher values are always darker, as they are always bigger
+#' @param unit Unit for popups and legend (default: indicator_unit(indicator_col))
 #' @return Leaflet map object
 #' @export
 create_wbes_map <- function(
@@ -73,7 +121,7 @@ create_wbes_map <- function(
   indicator_col,
   indicator_label = indicator_col,
   color_palette = "YlOrRd",
-  reverse_colors = FALSE
+  unit = indicator_unit(indicator_col)
 ) {
 
   # Validate inputs
@@ -161,22 +209,8 @@ create_wbes_map <- function(
     )
   }
 
-  # Create color palette
-  indicator_values <- map_data[[indicator_col]]
-  value_range <- range(indicator_values, na.rm = TRUE)
-
-  # Generate color function
-  if (reverse_colors) {
-    pal_colors <- rev(brewer.pal(9, color_palette))
-  } else {
-    pal_colors <- brewer.pal(9, color_palette)
-  }
-
-  color_fn <- colorNumeric(
-    palette = pal_colors,
-    domain = value_range,
-    na.color = "#CCCCCC"
-  )
+  # Colors darken as values rise, like the circles grow
+  color_fn <- map_color_fn(map_data[[indicator_col]], color_palette)
 
   # Calculate auto-zoom bounds based on data points
   lat_range <- range(map_data$lat, na.rm = TRUE)
@@ -199,7 +233,7 @@ create_wbes_map <- function(
       opacity = 0.8,
       popup = ~paste0(
         "<strong>", country, "</strong><br/>",
-        indicator_label, ": ", round(get(indicator_col), 1), "%"
+        indicator_label, ": ", round(get(indicator_col), 1), unit$popup
       ),
       label = ~country
     ) |>
@@ -209,7 +243,7 @@ create_wbes_map <- function(
       values = ~get(indicator_col),
       title = indicator_label,
       opacity = 0.8,
-      labFormat = labelFormat(suffix = "%")
+      labFormat = labelFormat(suffix = unit$legend)
     )
 
   # Auto-zoom to fit data points
@@ -352,8 +386,7 @@ get_country_coordinates <- function(wbes_data) {
 #' @param color_label Label for color legend
 #' @param size_label Label for size (shown in tooltip)
 #' @param group_label Label for grouping dimension
-#' @param color_palette Color palette name
-#' @param reverse_colors Reverse color scale
+#' @param color_palette Sequential palette name; higher values are always darker
 #' @return Leaflet map object
 #' @export
 create_wbes_map_3d <- function(
@@ -365,8 +398,7 @@ create_wbes_map_3d <- function(
   color_label = color_col,
   size_label = NULL,
   group_label = NULL,
-  color_palette = "YlOrRd",
-  reverse_colors = FALSE
+  color_palette = "YlOrRd"
 ) {
 
   # Validate inputs
@@ -414,18 +446,10 @@ create_wbes_map_3d <- function(
     return(leaflet() |> addTiles() |> setView(lng = 0, lat = 20, zoom = 2))
   }
 
-  # Color palette
-  if (reverse_colors) {
-    pal_colors <- rev(brewer.pal(9, color_palette))
-  } else {
-    pal_colors <- brewer.pal(9, color_palette)
-  }
-
-  color_fn <- colorNumeric(
-    palette = pal_colors,
-    domain = range(map_data[[color_col]], na.rm = TRUE),
-    na.color = "#CCCCCC"
-  )
+  # Colors darken as values rise, like the circles grow
+  color_fn <- map_color_fn(map_data[[color_col]], color_palette)
+  color_unit <- indicator_unit(color_col)
+  size_unit <- indicator_unit(size_col)
 
   # Size scaling
   if (size_col %in% names(map_data)) {
@@ -458,9 +482,9 @@ create_wbes_map_3d <- function(
   # Build popup content
   map_data$popup_content <- paste0(
     "<strong>", map_data$country, "</strong><br/>",
-    color_label, ": ", round(map_data[[color_col]], 1),
+    color_label, ": ", round(map_data[[color_col]], 1), color_unit$popup,
     if (size_col != color_col && size_col %in% names(map_data)) {
-      paste0("<br/>", size_label, ": ", round(map_data[[size_col]], 1))
+      paste0("<br/>", size_label, ": ", round(map_data[[size_col]], 1), size_unit$popup)
     } else "",
     if (!is.null(group_col) && group_col %in% names(map_data)) {
       paste0("<br/>", if (!is.null(group_label)) group_label else group_col, ": ", map_data[[group_col]])
@@ -496,7 +520,8 @@ create_wbes_map_3d <- function(
       pal = color_fn,
       values = ~get(color_col),
       title = color_label,
-      opacity = 0.8
+      opacity = 0.8,
+      labFormat = labelFormat(suffix = color_unit$legend)
     )
 
   # Fit bounds to data with padding

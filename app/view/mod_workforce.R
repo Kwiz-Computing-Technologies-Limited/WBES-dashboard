@@ -75,9 +75,8 @@ ui <- function(id) {
               ns, "workforce_map", height = "400px",
               title = "Workforce & Gender Indicators by Country",
               description = paste(
-                "Each circle is a country in view, sized by the map indicator picked above, so",
-                "bigger circles mean higher values. The legend gives the color for each value;",
-                "click a circle for its figure."
+                "Each circle is a country in view, sized and colored by the map indicator picked",
+                "above: bigger, darker circles mean higher values. Click a circle for its figure."
               )
             )
           )
@@ -144,10 +143,11 @@ ui <- function(id) {
       class = "mb-4",
       column(6,
         card(
-          card_header(icon("chart-line"), " Female Participation Trends"),
+          card_header(icon("chart-line"), " Women in Work and Ownership by Region"),
           card_body(
             chart_with_download(
-              ns, "participation_chart", height = "350px", title = "Female Participation Trends",
+              ns, "participation_chart", height = "350px",
+              title = "Women in Work and Ownership by Region",
               description = paste(
                 "Each dot is a world region, with its average share of female workers on the",
                 "horizontal axis and of firms with female ownership on the vertical. Dots further",
@@ -230,10 +230,11 @@ ui <- function(id) {
       ),
       column(6,
         card(
-          card_header(icon("graduation-cap"), " Skills & Gender Correlation"),
+          card_header(icon("graduation-cap"), " Female Ownership vs. Capacity Utilization"),
           card_body(
             chart_with_download(
-              ns, "skills_correlation", height = "350px", title = "Skills & Gender Correlation",
+              ns, "skills_correlation", height = "350px",
+              title = "Female Ownership vs. Capacity Utilization",
               description = paste(
                 "Each dot is a country colored by region, placed by its share of firms with female",
                 "ownership and its capacity utilization (%). A dashed line rising to the right",
@@ -293,10 +294,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Determine color palette based on indicator
       palette_info <- switch(indicator,
-        "female_ownership_pct" = list(palette = "Purples", reverse = FALSE, label = "Female Ownership (%)"),
-        "female_workers_pct" = list(palette = "Purples", reverse = FALSE, label = "Female Workers (%)"),
-        "workforce_obstacle_pct" = list(palette = "YlOrRd", reverse = TRUE, label = "Workforce Obstacle (%)"),
-        list(palette = "Purples", reverse = FALSE, label = indicator)
+        "female_ownership_pct" = list(palette = "Purples", label = "Female Ownership (%)"),
+        "female_workers_pct" = list(palette = "Purples", label = "Female Workers (%)"),
+        "workforce_obstacle_pct" = list(palette = "YlOrRd", label = "Workforce Obstacle (%)"),
+        list(palette = "Purples", label = indicator)
       )
 
       create_wbes_map(
@@ -304,8 +305,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = indicator,
         indicator_label = palette_info$label,
-        color_palette = palette_info$palette,
-        reverse_colors = palette_info$reverse
+        color_palette = palette_info$palette
       )
     })
 

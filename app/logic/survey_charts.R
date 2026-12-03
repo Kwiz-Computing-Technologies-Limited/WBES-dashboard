@@ -215,3 +215,35 @@ finance_use_chart <- function(d, title = NULL) {
     ) |>
     config(displayModeBar = FALSE)
 }
+
+#' The digital connectivity measures, as shares of firms
+#' @export
+DIGITAL_MEASURES <- c(
+  website_pct = "Own website",
+  internet_disruptions_pct = "Had internet disruptions"
+)
+
+#' Bars: share of firms with their own website (t5) and with internet
+#' disruptions (in21). Internet access and email use are not in this data.
+#'
+#' @param d Country rows (one country, or the countries in view)
+#' @return A plotly bar chart
+#' @export
+digital_chart <- function(d) {
+  vals <- vapply(names(DIGITAL_MEASURES), function(col) row_mean(d, col), numeric(1))
+  keep <- !is.na(vals)
+  if (!any(keep)) return(empty_chart("No digital connectivity data available"))
+  df <- data.frame(
+    metric = factor(unname(DIGITAL_MEASURES[keep]), levels = unname(DIGITAL_MEASURES[keep])),
+    pct = unname(vals[keep])
+  )
+  plot_ly(df, x = ~metric, y = ~pct, type = "bar", marker = list(color = "#1B6B5F"),
+          hovertemplate = "%{x}: %{y:.1f}% of firms<extra></extra>") |>
+    layout(
+      title = list(text = "Digital Connectivity (%)", font = list(size = 14)),
+      yaxis = list(title = "% of Firms", range = c(0, 100), ticksuffix = "%"),
+      xaxis = list(title = ""),
+      paper_bgcolor = "rgba(0,0,0,0)"
+    ) |>
+    config(displayModeBar = FALSE)
+}

@@ -309,8 +309,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = input$map_indicator,
         indicator_label = indicator_label,
-        color_palette = "Blues",
-        reverse_colors = FALSE  # Higher is better
+        color_palette = "Blues"
       )
     })
 

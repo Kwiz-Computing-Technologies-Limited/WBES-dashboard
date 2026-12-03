@@ -21,7 +21,8 @@ box::use(
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/chart_utils[create_chart_caption],
-  app/logic/country_data[country_values]
+  app/logic/country_data[country_values],
+  app/logic/wbes_map[indicator_unit]
 )
 
 #' Mobile UI - Main interface
@@ -615,7 +616,8 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
             fillOpacity = 0.7,
             stroke = TRUE,
             weight = 1,
-            popup = ~paste0("<strong>", country, "</strong><br>", round(get(indicator), 1))
+            popup = ~paste0("<strong>", country, "</strong><br>", round(get(indicator), 1),
+                            indicator_unit(indicator)$popup)
           )
       } else {
         leaflet() |>

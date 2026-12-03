@@ -16,7 +16,7 @@ box::use(
   app/logic/chart_utils[create_chart_caption, map_with_caption],
   app/logic/stat_utils[calculate_correlation_matrix, format_correlation_table,
                        anova_with_tukey, format_anova_results],
-  app/logic/survey_charts[electricity_source_pie, finance_use_chart]
+  app/logic/survey_charts[electricity_source_pie, finance_use_chart, digital_chart]
 )
 
 # Helper function to create chart container with caption
@@ -171,9 +171,8 @@ ui <- function(id) {
                 chart_with_caption(
                   ns, "infra_chart4", height = "300px", title = "Digital Connectivity",
                   description = paste(
-                    "Each bar is the share of the sector's firms (0 to 100%) using a digital tool:",
-                    "internet access, their own website or email, shown only where the data",
-                    "records it."
+                    "Two bars for the sector's firms, averaged over the countries in view: the",
+                    "share with their own website and the share that had internet disruptions."
                   )
                 )
               )
@@ -217,7 +216,7 @@ ui <- function(id) {
               column(6,
                 tagList(
                   chart_with_caption(
-                    ns, "gov_chart1", height = "300px", title = "Bribery by Transaction Type",
+                    ns, "gov_chart1", height = "300px", title = "Corruption and Bribery",
                     description = paste(
                       "Two bars for the sector: the share of firms naming corruption as a major",
                       "obstacle and the share that met at least one bribe request (%). Bars shift",
@@ -259,7 +258,7 @@ ui <- function(id) {
               ),
               column(6,
                 chart_with_caption(
-                  ns, "workforce_chart2", height = "300px", title = "Training & Skills",
+                  ns, "workforce_chart2", height = "300px", title = "Workforce Quality Index",
                   description = paste(
                     "The gauge reads 100 minus the share of firms that call an inadequately",
                     "educated workforce a major obstacle, so higher is better: red below 40,",
@@ -404,8 +403,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = input$map_indicator,
         indicator_label = indicator_label,
-        color_palette = "YlOrRd",
-        reverse_colors = FALSE
+        color_palette = "YlOrRd"
       )
     })
 
@@ -993,65 +991,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
       }
     })
 
+    # Digital connectivity: own website (t5) and internet disruptions (in21)
     output$infra_chart4 <- renderPlotly({
       req(sector_data())
-      d <- sector_data()
-
-      metrics <- list()
-      if ("internet_access_pct" %in% names(d)) {
-        val <- mean(as.numeric(d$internet_access_pct), na.rm = TRUE)
-        if (!is.na(val)) metrics$`Internet Access` <- val
-      } else if ("c9" %in% names(d)) {
-        val <- mean(as.numeric(d$c9), na.rm = TRUE)
-        if (!is.na(val)) metrics$`Internet Access` <- val
-      }
-
-      if ("website_pct" %in% names(d)) {
-        val <- mean(as.numeric(d$website_pct), na.rm = TRUE)
-        if (!is.na(val)) metrics$`Has Website` <- val
-      } else if ("c10" %in% names(d)) {
-        val <- mean(as.numeric(d$c10), na.rm = TRUE)
-        if (!is.na(val)) metrics$`Has Website` <- val
-      }
-
-      if ("email_usage_pct" %in% names(d)) {
-        val <- mean(as.numeric(d$email_usage_pct), na.rm = TRUE)
-        if (!is.na(val)) metrics$`Email Usage` <- val
-      } else if ("c11" %in% names(d)) {
-        val <- mean(as.numeric(d$c11), na.rm = TRUE)
-        if (!is.na(val)) metrics$`Email Usage` <- val
-      }
-
-      if (length(metrics) > 0) {
-        plot_data <- data.frame(
-          metric = names(metrics),
-          pct = unlist(metrics),
-          stringsAsFactors = FALSE
-        )
-
-        plot_ly(plot_data,
-                x = ~metric,
-                y = ~pct,
-                type = "bar",
-                marker = list(color = "#1B6B5F")) |>
-          layout(
-            title = list(text = "Digital Connectivity (%)", font = list(size = 14)),
-            yaxis = list(title = "% of Firms", range = c(0, 100)),
-            xaxis = list(title = ""),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          ) |>
-          config(displayModeBar = FALSE)
-      } else {
-        plot_ly() |>
-          layout(
-            annotations = list(
-              text = "No telecommunications data available",
-              xref = "paper", yref = "paper",
-              x = 0.5, y = 0.5, showarrow = FALSE
-            ),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          )
-      }
+      digital_chart(sector_data())
     })
 
     # Workforce Charts

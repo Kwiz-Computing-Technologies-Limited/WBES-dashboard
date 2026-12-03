@@ -87,7 +87,7 @@ ui <- function(id) {
               description = paste(
                 "Each circle is a country in view, sized by the indicator picked above: outages",
                 "per month, outage hours, or the % of firms with a generator or with water",
-                "shortages. Bigger circles mean higher values; the legend gives the colors."
+                "shortages. Bigger, darker circles mean higher values."
               )
             )
           )
@@ -240,11 +240,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Determine color palette based on indicator
       palette_info <- switch(indicator,
-        "power_outages_per_month" = list(palette = "YlOrRd", reverse = TRUE, label = "Power Outages/Month"),
-        "avg_outage_duration_hrs" = list(palette = "YlOrRd", reverse = TRUE, label = "Outage Duration (hrs)"),
-        "firms_with_generator_pct" = list(palette = "Oranges", reverse = TRUE, label = "Generator Usage (%)"),
-        "water_insufficiency_pct" = list(palette = "Blues", reverse = TRUE, label = "Water Issues (%)"),
-        list(palette = "YlOrRd", reverse = TRUE, label = indicator)
+        "power_outages_per_month" = list(palette = "YlOrRd", label = "Power Outages/Month"),
+        "avg_outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (hrs)"),
+        "firms_with_generator_pct" = list(palette = "Oranges", label = "Generator Usage (%)"),
+        "water_insufficiency_pct" = list(palette = "Blues", label = "Water Issues (%)"),
+        list(palette = "YlOrRd", label = indicator)
       )
 
       create_wbes_map(
@@ -252,8 +252,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         coordinates = coords,
         indicator_col = indicator,
         indicator_label = palette_info$label,
-        color_palette = palette_info$palette,
-        reverse_colors = palette_info$reverse
+        color_palette = palette_info$palette
       )
     })
 
