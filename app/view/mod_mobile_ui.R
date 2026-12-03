@@ -19,7 +19,8 @@ box::use(
   utils[head],
   MASS[fitdistr],
   app/logic/shared_filters[apply_common_filters],
-  app/logic/custom_regions[filter_by_region]
+  app/logic/custom_regions[filter_by_region],
+  app/logic/chart_utils[create_chart_caption]
 )
 
 #' Mobile UI - Main interface
@@ -88,19 +89,32 @@ ui <- function(id) {
               ),
               width = "100%"
             ),
-            leafletOutput(ns("world_map_mobile"), height = "300px")
+            leafletOutput(ns("world_map_mobile"), height = "300px"),
+            create_chart_caption("world_map_mobile", description = paste(
+              "Each circle is a surveyed country, sized and colored by the indicator chosen above:",
+              "bigger, darker red circles mean higher values. Tap a circle to see its figure."
+            ))
           ),
 
           # Top Obstacles Card
           f7Card(
             title = "Top Business Obstacles",
-            plotlyOutput(ns("obstacles_chart_mobile"), height = "300px")
+            plotlyOutput(ns("obstacles_chart_mobile"), height = "300px"),
+            create_chart_caption("obstacles_chart_mobile", description = paste(
+              "Each bar is the share of firms that name this issue as a major obstacle, averaged",
+              "over the countries in view. Longer bars mean more firms are held back by it."
+            ))
           ),
 
           # Regional Comparison Card
           f7Card(
             title = "Regional Comparison",
-            plotlyOutput(ns("regional_comparison_mobile"), height = "280px")
+            plotlyOutput(ns("regional_comparison_mobile"), height = "280px"),
+            create_chart_caption("regional_comparison_mobile", description = paste(
+              "Three bars per region: its countries' average outages per month, share of firms",
+              "with a credit line (%) and bribery incidence (%). Units differ, so compare one",
+              "color across regions."
+            ))
           ),
 
           # Gauges in a row
@@ -111,10 +125,18 @@ ui <- function(id) {
             tags$div(
               style = "display: grid; grid-template-columns: 1fr 1fr; gap: 10px;",
               tags$div(
-                plotlyOutput(ns("infrastructure_gauge_mobile"), height = "180px")
+                plotlyOutput(ns("infrastructure_gauge_mobile"), height = "180px"),
+                create_chart_caption("infrastructure_gauge_mobile", description = paste(
+                  "A 0 to 100 score: 10 points off per average monthly power outage in the",
+                  "countries in view, so higher is better."
+                ))
               ),
               tags$div(
-                plotlyOutput(ns("finance_gauge_mobile"), height = "180px")
+                plotlyOutput(ns("finance_gauge_mobile"), height = "180px"),
+                create_chart_caption("finance_gauge_mobile", description = paste(
+                  "The average share of firms with a bank loan or credit line in the countries in",
+                  "view, from 0 to 100%."
+                ))
               )
             )
           ),
@@ -151,6 +173,10 @@ ui <- function(id) {
                           class = "btn-sm btn-outline-secondary", style = "width: 32px; padding: 4px 6px; display: none; flex-shrink: 0;", title = "Stop")
             ),
             plotlyOutput(ns("density_plot_1_mobile"), height = "200px"),
+            create_chart_caption("density_plot_1_mobile", description = paste(
+              "How the chosen indicator spreads across the countries in view: the curve peaks",
+              "where most countries sit. Dashed red marks the mean, dotted blue the median."
+            )),
             uiOutput(ns("density_stats_1_mobile")),
             # Distribution fit table
             tags$div(
@@ -184,6 +210,10 @@ ui <- function(id) {
                           class = "btn-sm btn-outline-secondary", style = "width: 32px; padding: 4px 6px; display: none; flex-shrink: 0;", title = "Stop")
             ),
             plotlyOutput(ns("density_plot_2_mobile"), height = "200px"),
+            create_chart_caption("density_plot_2_mobile", description = paste(
+              "The same view for a second indicator, to compare two spreads. Dashed red marks the",
+              "mean, dotted blue the median."
+            )),
             uiOutput(ns("density_stats_2_mobile")),
             # Distribution fit table
             tags$div(
@@ -221,7 +251,12 @@ ui <- function(id) {
           # Country radar chart
           f7Card(
             title = "Performance Radar",
-            plotlyOutput(ns("country_radar_mobile"), height = "300px")
+            plotlyOutput(ns("country_radar_mobile"), height = "300px"),
+            create_chart_caption("country_radar_mobile", description = paste(
+              "Each spoke scores the selected country from 0 to 100, further out is better:",
+              "outages (5 points off per monthly outage), credit access, 100 minus bribery, female",
+              "workers and capacity use. A missing value shows as 50."
+            ))
           ),
 
           # Country key indicators
@@ -271,13 +306,21 @@ ui <- function(id) {
           # Benchmark Chart
           f7Card(
             title = "Country Ranking",
-            plotlyOutput(ns("benchmark_chart_mobile"), height = "400px")
+            plotlyOutput(ns("benchmark_chart_mobile"), height = "400px"),
+            create_chart_caption("benchmark_chart_mobile", description = paste(
+              "Each bar is one of the 20 countries in view with the highest value on the indicator",
+              "chosen above, highest at the top."
+            ))
           ),
 
           # Regional summary
           f7Card(
             title = "Regional Averages",
-            plotlyOutput(ns("regional_avg_mobile"), height = "250px")
+            plotlyOutput(ns("regional_avg_mobile"), height = "250px"),
+            create_chart_caption("regional_avg_mobile", description = paste(
+              "Each bar is a region's average of the indicator chosen above over its countries in",
+              "view, sorted from highest to lowest."
+            ))
           )
         ),
 
@@ -1368,7 +1411,11 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
             )
           )
         ),
-        plotlyOutput(ns("infra_chart_mobile"), height = "200px")
+        plotlyOutput(ns("infra_chart_mobile"), height = "200px"),
+        create_chart_caption("infra_chart_mobile", description = paste(
+          "Each bar is a region's average power outages per month over its countries in view.",
+          "Taller bars mean more frequent outages."
+        ))
       )
     })
 

@@ -1,9 +1,10 @@
 # tests/testthat/test-chart_descriptions.R
-# Every chart and map on the desktop pages carries a short plain-English
-# description under it, above the source line. The text goes in through the
-# caption helpers (create_chart_caption() in app/logic/chart_utils.R, called by
-# each module's chart_with_download() / chart_with_caption() wrapper and by
-# map_with_caption()), so every description looks the same.
+# Every chart and map, on the desktop pages and in the Mobile View, carries a
+# short plain-English description under it, above the source line. The text
+# goes in through the caption helpers (create_chart_caption() in
+# app/logic/chart_utils.R, called by each module's chart_with_download() /
+# chart_with_caption() wrapper and by map_with_caption()), so every
+# description looks the same.
 
 options(box.path = here::here())
 
@@ -67,6 +68,11 @@ output_parents <- function(e) {
   found
 }
 
+has_described_caption <- function(parent) {
+  captions <- find_calls(parent, "create_chart_caption")
+  length(captions) == 1 && !is.na(description_text(captions[[1]]))
+}
+
 test_that("a chart placed without a wrapper has a described caption beside it", {
   # Outside the wrapper definitions, only the Custom Analysis page builds its
   # charts by hand (on the server, after the visitor picks indicators).
@@ -79,11 +85,13 @@ test_that("a chart placed without a wrapper has a described caption beside it", 
     raw <- c(raw, output_parents(as.expression(exprs[!is_wrapper_def])))
   }
   expect_equal(length(raw), 4)
-  described <- vapply(raw, function(parent) {
-    captions <- find_calls(parent, "create_chart_caption")
-    length(captions) == 1 && !is.na(description_text(captions[[1]]))
-  }, logical(1))
-  expect_true(all(described))
+  expect_true(all(vapply(raw, has_described_caption, logical(1))))
+})
+
+test_that("every chart and map in the Mobile View has a described caption beside it", {
+  parents <- output_parents(parse(here::here("app/view/mod_mobile_ui.R"), keep.source = FALSE))
+  expect_equal(length(parents), 11)
+  expect_true(all(vapply(parents, has_described_caption, logical(1))))
 })
 
 test_that("the caption helper puts the description above the source line", {
@@ -99,26 +107,26 @@ test_that("the caption helper puts the description above the source line", {
   expect_match(as.character(map), "chart-description\">Each circle is a country.<", fixed = TRUE)
 })
 
-test_that("each of the 257 charts and maps shows its own plain description on the page", {
+test_that("each of the 267 charts and maps shows its own plain description on the page", {
   withr::local_dir(here::here())   # main.R compiles app/styles/main.scss by relative path
   withr::local_options(lifecycle_verbosity = "quiet")
   box::use(app/main)
   html <- htmltools::renderTags(
     main$ui(list(QUERY_STRING = "", HTTP_USER_AGENT = "Mozilla/5.0 (Macintosh)"))
   )$html
-  desktop <- substr(html, 1, regexpr("id=\"mobile_container\"", html) - 1)
   widget <- paste0(
     "<div class=\"(plotly|leaflet) html-widget html-widget-output[^\"]*\" ",
     "id=\"([^\"]+)\"[^>]*></div>"
   )
-  m <- gregexpr(widget, desktop, perl = TRUE)[[1]]
-  tags <- regmatches(desktop, list(m))[[1]]
+  m <- gregexpr(widget, html, perl = TRUE)[[1]]
+  tags <- regmatches(html, list(m))[[1]]
   ids <- sub(".*id=\"([^\"]+)\".*", "\\1", tags)
   kinds <- ifelse(grepl("class=\"leaflet", tags, fixed = TRUE), "map", "chart")
-  expect_equal(as.vector(table(kinds)[c("chart", "map")]), c(222, 35))
+  # Desktop pages: 222 charts and 35 maps; Mobile View: 9 charts and 1 map.
+  expect_equal(as.vector(table(kinds)[c("chart", "map")]), c(231, 36))
 
   # The description is the first thing in the caption that follows the output.
-  after <- substring(desktop, m + attr(m, "match.length"), m + attr(m, "match.length") + 2000)
+  after <- substring(html, m + attr(m, "match.length"), m + attr(m, "match.length") + 2000)
   caption <- paste0(
     "^\\s*<div class=\"chart-caption[^\"]*\"[^>]*>",
     "\\s*<p class=\"chart-description\">([^<]*)</p>"
