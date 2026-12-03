@@ -107,7 +107,7 @@ country_values <- function(data, filters = NULL, group = NULL) {
   rows <- firm_rows(data, f)
   by <- c("country", if (yc$mode == "years") "year", group)
   carry <- c("country_code", "region", "income", if (yc$mode == "latest") "year")
-  out <- group_means(rows, by, carry = carry, weighted = uses_weights(data))
+  out <- group_means(rows, by, carry = carry)
 
   if (length(ls(.cache)) >= CACHE_LIMIT) rm(list = ls(.cache), envir = .cache)
   assign(key, out, envir = .cache)
@@ -140,12 +140,6 @@ firm_rows <- function(data, filters = NULL) {
     filter_by_region_fn = filter_by_region
   )
 }
-
-#' Is the data's firm table weighted firm rows (not the public cell stand-in)?
-#' @param data The app data list
-#' @return TRUE when survey weights apply
-#' @export
-uses_weights <- function(data) !identical(data$firm_data_mode, "aggregated")
 
 #' Add map coordinates (lat, lng) to country rows
 #' @param d Country rows

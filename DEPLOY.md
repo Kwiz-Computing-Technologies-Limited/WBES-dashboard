@@ -111,13 +111,18 @@ WBES_DATA_MODE=aggregated Rscript -e "shiny::runApp('.', port = 3849)"
 - `processed_cells.parquet` collapses the firm table into cells of at least 5
   firms (smaller cells are pooled with sector, then size, then ownership
   withheld; the rest, ~0.2% of firms, are dropped), and blanks any indicator
-  answered by fewer than 5 firms in a cell.
+  answered by fewer than 5 firms in a cell. Each cell holds the survey-weighted
+  mean of every indicator over the firms that answered, how many answered and
+  the sum of their survey weights.
 - every other table (`latest`, `country_panel`, `country_sector`, ...) is
   rebuilt from those cells, so none can be differenced against them to recover
-  a withheld firm (`app/logic/public_data.R`). With `WBES_DATA_MODE=aggregated` the app never
+  a withheld firm (`app/logic/public_data.R`). Like the firm-level tables, each
+  country is at its latest survey and every figure is survey-weighted. With
+  `WBES_DATA_MODE=aggregated` the app never
 reads `processed.parquet`; it expands the cells so country, region, sector, size
-and ownership means match the firm-level ones, and switches off the firm-level
-significance tests, which need spread the cells do not carry. The public set is
+and ownership figures match the firm-level weighted ones (exactly, wherever no
+answer was withheld), and switches off the firm-level significance tests, which
+need spread the cells do not carry. The public set is
 git-ignored: bundle it from local disk, and leave `processed.parquet` out.
 
 ## Deep links

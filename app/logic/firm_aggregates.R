@@ -23,12 +23,13 @@ NOT_INDICATORS <- c("year", "sample_weight", "sample_size", "lat", "lng", "poole
                     "cell_id", "female_ownership")
 
 #' Indicator columns of a firm table: every numeric column that is not a key
+#' (nor a per-indicator weight column, `<col>__w`, of the public cell rows)
 #' @param rows Firm rows
 #' @return Character vector of column names
 #' @export
 indicator_columns <- function(rows) {
   numeric <- names(rows)[vapply(rows, is.numeric, logical(1))]
-  setdiff(numeric, NOT_INDICATORS)
+  setdiff(numeric[!grepl("__w$", numeric)], NOT_INDICATORS)
 }
 
 #' Rows from each country's latest survey
@@ -45,8 +46,9 @@ latest_survey_rows <- function(rows) {
 #' Sampling weight of each row
 #'
 #' The survey's weight where the rows carry one. Rows without a usable weight
-#' count 0. When no row has a weight (the public aggregated stand-in, whose
-#' rows are cell means rather than firms) every row counts 1.
+#' count 0. When no row has a weight every row counts 1. (The public aggregated
+#' stand-in rows carry a weight per indicator instead, `<col>__w`; group_means()
+#' uses those.)
 #'
 #' @param rows Firm rows
 #' @param weighted FALSE to count every row 1
@@ -81,6 +83,11 @@ weighted_mean <- function(x, w) {
 #' counts the group's firms. `carry` columns describe the group (a country's
 #' region, income group or survey year) and take their first non-missing value.
 #'
+#' Rows of the public aggregated stand-in (data_artifacts$expand_cells()) carry
+#' a weight per indicator, `<col>__w`: each answering row holds its cell's
+#' survey weight for that indicator, shared over the cell's respondents, so the
+#' result equals the firm-level weighted mean of the firms the cells publish.
+#'
 #' @param rows Firm rows
 #' @param by Grouping columns
 #' @param indicators Columns to average (default: every indicator column)
@@ -104,9 +111,14 @@ group_means <- function(rows, by, indicators = NULL, carry = character(0), weigh
   out <- as.data.frame(rows[first, by, drop = FALSE])
   for (col in indicators) {
     x <- suppressWarnings(as.numeric(rows[[col]]))
-    ok <- !is.na(x) & w > 0
-    num <- rowsum(ifelse(ok, x * w, 0), key, reorder = TRUE)[, 1]
-    den <- rowsum(ifelse(ok, w, 0), key, reorder = TRUE)[, 1]
+    wc <- w
+    if (weighted && paste0(col, "__w") %in% names(rows)) {
+      wc <- rows[[paste0(col, "__w")]]
+      wc[is.na(wc)] <- 0
+    }
+    ok <- !is.na(x) & wc > 0
+    num <- rowsum(ifelse(ok, x * wc, 0), key, reorder = TRUE)[, 1]
+    den <- rowsum(ifelse(ok, wc, 0), key, reorder = TRUE)[, 1]
     out[[col]] <- ifelse(den > 0, num / den, NA_real_)
   }
   for (col in carry) {
@@ -149,11 +161,22 @@ build_country_tables <- function(rows, indicators = NULL, weighted = TRUE) {
     country_region = group_means(last, c("country", "region"), indicators,
                                  c("country_code", "income", "year"), weighted)
   )
+  tables$regional <- regional_table(latest, indicators)
+  tables
+}
+
+#' Regions as the plain mean of their countries' values (each country once)
+#'
+#' @param latest One row per country with `region` and `sample_size`
+#' @param indicators Indicator columns to average
+#' @return One row per region, with countries_count and sample_size (firms)
+#' @export
+regional_table <- function(latest, indicators) {
   countries <- latest[!is.na(latest$region), , drop = FALSE]
-  regional <- group_means(countries, "region", indicators, weighted = FALSE)
+  regional <- group_means(countries, "region", intersect(indicators, names(countries)),
+                          weighted = FALSE)
   regional$countries_count <- regional$sample_size
   firms <- rowsum(countries$sample_size, countries$region)
   regional$sample_size <- as.integer(firms[match(regional$region, rownames(firms)), 1])
-  tables$regional <- regional
-  tables
+  regional
 }

@@ -14,7 +14,7 @@ box::use(
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/data_artifacts[is_aggregated, withheld_note],
-  app/logic/country_data[country_values, firm_rows, uses_weights, with_coordinates],
+  app/logic/country_data[country_values, firm_rows, with_coordinates],
   app/logic/firm_aggregates[group_means],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
@@ -262,8 +262,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # chart and KPI on the page averages these, so each country counts once.
     country_data <- reactive({
       req(filtered_data())
-      group_means(filtered_data(), "country", FINANCE_INDICATORS, carry = "region",
-                  weighted = uses_weights(wbes_data()))
+      group_means(filtered_data(), "country", FINANCE_INDICATORS, carry = "region")
     })
 
     # Public data: the ownership split (and any sector/size selection) cannot
@@ -459,8 +458,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       gender_data <- group_means(
         firm_data[!is.na(firm_data$female_ownership), , drop = FALSE],
-        c("country", "female_ownership"), "firms_with_credit_line_pct",
-        weighted = uses_weights(wbes_data())
+        c("country", "female_ownership"), "firms_with_credit_line_pct"
       ) |>
         filter(!is.na(firms_with_credit_line_pct)) |>
         pivot_wider(
