@@ -14,7 +14,8 @@ box::use(
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
+  app/logic/survey_charts[electricity_source_pie, infra_problems_chart, infra_region_heatmap]
 )
 
 # Helper function to create chart container with download button and caption
@@ -138,14 +139,14 @@ ui <- function(id) {
     ),
     column(4,
       card(
-        card_header(icon("chart-pie"), "Power Source Distribution"),
+        card_header(icon("chart-pie"), "Electricity Source"),
         card_body(
           chart_with_download(
-            ns, "power_source_pie", height = "450px", title = "Power Source Distribution",
+            ns, "power_source_pie", height = "450px", title = "Electricity Source",
             description = paste(
-              "Slices split firms by power source. Only the generator slice is from the survey",
-              "(average % of firms with a generator in the countries in view); mixed and solar are",
-              "fixed estimates and grid only is the rest."
+              "The slices split the electricity firms use: the average share drawn from their own",
+              "or a shared generator, over the countries in view, and the rest from the grid or",
+              "other sources."
             )
           )
         )
@@ -174,14 +175,14 @@ ui <- function(id) {
     ),
     column(6,
       card(
-        card_header(icon("money-bill-wave"), "Cost of Infrastructure Gaps"),
+        card_header(icon("exclamation-triangle"), "Infrastructure Problems Firms Report"),
         card_body(
           chart_with_download(
-            ns, "cost_chart", height = "350px", title = "Cost of Infrastructure Gaps",
+            ns, "infra_problems", height = "350px", title = "Infrastructure Problems Firms Report",
             description = paste(
-              "Bars give estimated costs of poor infrastructure as a % of annual sales, by cost",
-              "type. They are fixed benchmark figures scaled by the average outages per month in",
-              "the countries in view, not survey answers."
+              "Each bar is the share of firms naming electricity or transport a major obstacle, or",
+              "reporting water shortages or internet disruptions, averaged over the countries in",
+              "view that were asked."
             )
           )
         )
@@ -198,9 +199,9 @@ ui <- function(id) {
           chart_with_download(
             ns, "infra_heatmap", height = "400px", title = "Regional Infrastructure Heatmap",
             description = paste(
-              "Rows are five world regions and columns five infrastructure measures, with cells",
-              "shading from green (lower) to pink (higher). The numbers are fixed sample values",
-              "written into the app, so they do not follow the filters."
+              "Rows are the regions in view and columns five infrastructure measures, each cell",
+              "the average of the region's countries in its own unit. Shading compares regions",
+              "within a column, from green (lowest) to red (highest)."
             )
           )
         )
@@ -284,15 +285,14 @@ server <- function(id, wbes_data, global_filters = NULL) {
       )
     })
     
+    # Share of firms naming electricity a major or very severe obstacle (in12).
+    # (This box once showed "Sales Lost", an estimate of 0.8% per monthly outage.)
     output$kpi_losses <- renderUI({
       req(filtered_data())
-      # Estimate sales lost based on outage frequency
-      avg_outages <- mean(filtered_data()$power_outages_per_month, na.rm = TRUE)
-      # Rough estimate: each outage per month = ~0.8% sales loss
-      sales_lost <- round(avg_outages * 0.8, 1)
+      avg <- round(mean(filtered_data()$electricity_obstacle, na.rm = TRUE), 1)
       tags$div(class = "kpi-box kpi-box-success",
-        tags$div(class = "kpi-value", paste0(sales_lost, "%")),
-        tags$div(class = "kpi-label", "Sales Lost")
+        tags$div(class = "kpi-value", paste0(avg, "%")),
+        tags$div(class = "kpi-label", "Electricity a Major Obstacle")
       )
     })
     
@@ -381,38 +381,12 @@ server <- function(id, wbes_data, global_filters = NULL) {
         config(displayModeBar = FALSE)
     })
     
-    # Power source pie - Make reactive to region filter
+    # Electricity source pie: share of electricity from generators (in10)
     output$power_source_pie <- renderPlotly({
       req(filtered_data())
-      data <- filtered_data()
-
-      # Calculate actual distribution from filtered data
-      avg_generator_pct <- mean(data$firms_with_generator_pct, na.rm = TRUE)
-      grid_only <- max(0, 100 - avg_generator_pct - 10)  # Estimate
-      mixed <- 10  # Estimate for mixed sources
-
-      values <- c(grid_only, avg_generator_pct, mixed, 5)
-      labels <- c("Grid Only", "Generator Primary", "Mixed Sources", "Solar/Renewable")
-
-      # Filter out zero values
-      non_zero <- values > 0
-      values <- values[non_zero]
-      labels <- labels[non_zero]
-
-      plot_ly(
-        labels = labels,
-        values = values,
-        type = "pie",
-        marker = list(colors = c("#1B6B5F", "#dc3545", "#F4A460", "#2E7D32")),
-        textinfo = "label+percent"
-      ) |>
-        layout(
-          showlegend = FALSE,
-          paper_bgcolor = "rgba(0,0,0,0)"
-        ) |>
-        config(displayModeBar = FALSE)
+      electricity_source_pie(filtered_data())
     })
-    
+
     # Outages vs productivity scatter
     output$outage_productivity <- renderPlotly({
       req(filtered_data())
@@ -450,69 +424,16 @@ server <- function(id, wbes_data, global_filters = NULL) {
         config(displayModeBar = FALSE)
     })
     
-    # Cost chart - Make reactive to region filter
-    output$cost_chart <- renderPlotly({
+    # Infrastructure problems firms report (in12, in11, in17, in21)
+    output$infra_problems <- renderPlotly({
       req(filtered_data())
-      data <- filtered_data()
-
-      # Estimate costs based on actual outage data from filtered region
-      avg_outages <- mean(data$power_outages_per_month, na.rm = TRUE)
-      # Scale costs based on outage frequency (baseline at 5 outages/month)
-      scale_factor <- avg_outages / 5
-
-      costs <- data.frame(
-        category = c("Generator Fuel", "Lost Production", "Equipment Damage",
-                     "Backup Systems", "Water Trucking"),
-        pct = c(2.8, 4.2, 1.5, 1.2, 0.8) * scale_factor
-      )
-      costs <- arrange(costs, pct)
-      costs$category <- factor(costs$category, levels = costs$category)
-
-      plot_ly(costs,
-              y = ~category,
-              x = ~pct,
-              type = "bar",
-              orientation = "h",
-              marker = list(color = "#F49B7A")) |>
-        layout(
-          xaxis = list(title = "% of Annual Sales", ticksuffix = "%"),
-          yaxis = list(title = ""),
-          margin = list(l = 120),
-          paper_bgcolor = "rgba(0,0,0,0)"
-        ) |>
-        config(displayModeBar = FALSE)
+      infra_problems_chart(filtered_data())
     })
-    
-    # Heatmap
+
+    # Heatmap: region averages of the countries in view
     output$infra_heatmap <- renderPlotly({
-      regions <- c("Sub-Saharan Africa", "South Asia", "East Asia & Pacific",
-                   "Latin America", "Europe & Central Asia")
-      indicators <- c("Power Outages", "Outage Duration", "Generator Use",
-                      "Water Issues", "Transport")
-
-      z <- matrix(
-        c(8.5, 5.2, 45, 25, 18,
-          6.2, 4.1, 35, 20, 15,
-          3.1, 2.5, 20, 12, 10,
-          4.2, 3.2, 28, 18, 12,
-          2.8, 2.0, 15, 8, 8),
-        nrow = 5, byrow = TRUE
-      )
-
-      plot_ly(
-        x = indicators,
-        y = regions,
-        z = z,
-        type = "heatmap",
-        colorscale = list(c(0, "#e8f5e9"), c(0.5, "#fff3e0"), c(1, "#ffebee")),
-        hovertemplate = "%{y}<br>%{x}: %{z}<extra></extra>"
-      ) |>
-        layout(
-          xaxis = list(title = ""),
-          yaxis = list(title = ""),
-          paper_bgcolor = "rgba(0,0,0,0)"
-        ) |>
-        config(displayModeBar = FALSE)
+      req(filtered_data())
+      infra_region_heatmap(filtered_data())
     })
   })
 }

@@ -126,9 +126,8 @@ ui <- function(id) {
             chart_with_download(
               ns, "regional_chart", height = "450px", title = "Regional Security Overview",
               description = paste(
-                "Each bar is a region's Security Risk Index: 70% weight on the share of firms",
-                "naming crime a major obstacle, 30% on security costs (% of sales) times 10. It",
-                "covers all surveyed firms and ignores the sidebar filters."
+                "Each bar is a region's share of firms naming crime, theft and disorder a major",
+                "obstacle, averaged over its countries in view, highest first."
               )
             )
           )
@@ -322,15 +321,16 @@ server <- function(id, wbes_data, global_filters = NULL) {
           p("High Risk Countries")))
     })
 
+    # Losses from theft and vandalism, % of annual sales (crime3). This box once
+    # showed a risk index made up in the app from crime and security costs.
     output$kpi_security_index <- renderUI({
       req(filtered())
       d <- filtered()
-      # Security index: weighted average of crime and security costs
-      sec_index <- round(mean((d$IC.FRM.CRIM.ZS * 0.7 + d$IC.FRM.SECU.ZS * 10 * 0.3), na.rm = TRUE), 1)
+      losses <- round(mean(d$crime_losses_pct, na.rm = TRUE), 2)
       div(class = "card bg-info text-white h-100",
         div(class = "card-body text-center",
-          h2(paste0(sec_index, "%")),
-          p("Security Risk Index")))
+          h2(paste0(losses, "%")),
+          p("Theft Losses (% of Sales)")))
     })
 
     # Bar chart
@@ -372,87 +372,39 @@ server <- function(id, wbes_data, global_filters = NULL) {
         config(displayModeBar = FALSE)
     })
 
-    # Regional chart
+    # Regional chart: crime as a major obstacle (crime8), averaged over each
+    # region's countries in view
     output$regional_chart <- renderPlotly({
-      req(wbes_data())
-      regional <- wbes_data()$regional
-
-      # Check if data exists
-      if (is.null(regional) || nrow(regional) == 0) {
+      req(filtered())
+      d <- filtered()
+      if (is.null(d) || !all(c("region", "crime_obstacle_pct") %in% names(d))) {
         return(
           plot_ly() |>
             layout(
               xaxis = list(visible = FALSE),
               yaxis = list(visible = FALSE),
-              annotations = list(
-                list(
-                  text = "No regional data available",
-                  showarrow = FALSE,
-                  font = list(size = 14, color = "#666666")
-                )
-              ),
+              annotations = list(list(text = "No regional data available", showarrow = FALSE,
+                                      font = list(size = 14, color = "#666666"))),
               paper_bgcolor = "rgba(0,0,0,0)"
             ) |>
             config(displayModeBar = FALSE)
         )
       }
 
-      # Check if required columns exist - use friendly names first, then IC.FRM.* as fallback
-      crime_col <- if ("crime_obstacle_pct" %in% names(regional)) "crime_obstacle_pct" else "IC.FRM.CRIM.ZS"
-      security_col <- if ("security_costs_pct" %in% names(regional)) "security_costs_pct" else "IC.FRM.SECU.ZS"
+      regional <- d |>
+        filter(!is.na(region), !is.na(crime_obstacle_pct)) |>
+        group_by(region) |>
+        summarise(crime = mean(crime_obstacle_pct), countries = n(), .groups = "drop") |>
+        arrange(desc(crime))
 
-      if (!crime_col %in% names(regional) || !security_col %in% names(regional)) {
-        return(
-          plot_ly() |>
-            layout(
-              xaxis = list(visible = FALSE),
-              yaxis = list(visible = FALSE),
-              annotations = list(
-                list(
-                  text = "Missing crime or security data columns",
-                  showarrow = FALSE,
-                  font = list(size = 14, color = "#666666")
-                )
-              ),
-              paper_bgcolor = "rgba(0,0,0,0)"
-            ) |>
-            config(displayModeBar = FALSE)
-        )
-      }
-
-      regional <- regional |>
-        mutate(
-          security_index = (.data[[crime_col]] * 0.7 + .data[[security_col]] * 10 * 0.3)
-        ) |>
-        filter(!is.na(security_index)) |>
-        arrange(desc(security_index))
-
-      if (nrow(regional) == 0) {
-        return(
-          plot_ly() |>
-            layout(
-              xaxis = list(visible = FALSE),
-              yaxis = list(visible = FALSE),
-              annotations = list(
-                list(
-                  text = "No valid regional data",
-                  showarrow = FALSE,
-                  font = list(size = 14, color = "#666666")
-                )
-              ),
-              paper_bgcolor = "rgba(0,0,0,0)"
-            ) |>
-            config(displayModeBar = FALSE)
-        )
-      }
-
-      plot_ly(regional, x = ~security_index, y = ~reorder(region, security_index),
+      plot_ly(regional, x = ~crime, y = ~reorder(region, crime),
               type = "bar", orientation = "h",
               marker = list(color = "#dc3545"),
-              text = ~paste0(region, ": ", round(security_index, 1)),
-              hoverinfo = "text") |>
+              text = ~paste0(region, ": ", round(crime, 1), "% of firms (", countries,
+                             " countries)"),
+              hoverinfo = "text", textposition = "none") |>
         layout(
-          xaxis = list(title = "Security Risk Index"),
+          xaxis = list(title = "Crime a Major Obstacle (% of Firms)", ticksuffix = "%"),
           yaxis = list(title = ""),
           margin = list(l = 150),
           paper_bgcolor = "rgba(0,0,0,0)",

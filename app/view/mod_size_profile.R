@@ -15,7 +15,8 @@ box::use(
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[create_chart_caption, map_with_caption],
   app/logic/stat_utils[calculate_correlation_matrix, format_correlation_table,
-                       anova_with_tukey, format_anova_results]
+                       anova_with_tukey, format_anova_results],
+  app/logic/survey_charts[electricity_source_pie, finance_use_chart]
 )
 
 # Helper function to create chart container with caption
@@ -150,9 +151,9 @@ ui <- function(id) {
                   chart_with_caption(
                     ns, "infra_chart2", height = "300px",
                     description = paste(
-                      "Only the generator slice is survey data, sized by the share of firms of",
-                      "this size with a generator. The mixed and solar slices are fixed values and",
-                      "grid only fills the rest, so read the split as a rough guide."
+                      "The slices split the electricity firms of this size use, averaged over",
+                      "the countries in view: the share drawn from their own or a shared",
+                      "generator, and the rest from the grid or other sources."
                     )
                   )
                 )
@@ -195,9 +196,9 @@ ui <- function(id) {
                   chart_with_caption(
                     ns, "finance_chart1", height = "300px",
                     description = paste(
-                      "Each bar is the share of firms of the chosen size, from 0 to 100%, that",
-                      "hold a bank account, a credit line or an overdraft, or that applied for a",
-                      "loan."
+                      "Each bar is the share of firms of the chosen size, from 0 to 100%, with a",
+                      "checking or savings account, with a bank loan or line of credit, or using",
+                      "supplier credit for working capital, averaged over the countries in view."
                     )
                   ),
                   uiOutput(ns("finance_correlation"))
@@ -758,107 +759,19 @@ server <- function(id, wbes_data, global_filters = NULL) {
       }
     })
 
+    # Electricity source: share of electricity from generators (in10)
     output$infra_chart2 <- renderPlotly({
       req(size_data())
       d <- size_data()
-
-      # MIRRORS Infrastructure domain - Power Source Distribution (aggregated by size)
-      generator_pct <- if ("firms_with_generator_pct" %in% names(d)) {
-        mean(as.numeric(d$firms_with_generator_pct), na.rm = TRUE)
-      } else NA_real_
-
-      if (!is.na(generator_pct)) {
-        # Calculate distribution same way as Infrastructure domain
-        grid_only <- max(0, 100 - generator_pct - 10)
-        mixed <- 10
-        renewable <- 5
-
-        values <- c(grid_only, generator_pct, mixed, renewable)
-        labels <- c("Grid Only", "Generator Primary", "Mixed Sources", "Solar/Renewable")
-
-        non_zero <- values > 0
-        values <- values[non_zero]
-        labels <- labels[non_zero]
-
-        plot_ly(
-          labels = labels,
-          values = values,
-          type = "pie",
-          marker = list(colors = c("#1B6B5F", "#dc3545", "#F4A460", "#2E7D32")),
-          textinfo = "label+percent"
-        ) |>
-          layout(
-            title = list(text = "Power Source Distribution (By Size)", font = list(size = 14)),
-            showlegend = FALSE,
-            paper_bgcolor = "rgba(0,0,0,0)"
-          ) |>
-          config(displayModeBar = FALSE)
-      } else {
-        plot_ly() |>
-          layout(
-            annotations = list(
-              text = "No power source data available",
-              xref = "paper", yref = "paper",
-              x = 0.5, y = 0.5, showarrow = FALSE
-            ),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          )
-      }
+      electricity_source_pie(d)
     })
 
     # Finance Charts
+    # Finance firms use: account (fin15), loan or credit line (fin14), supplier credit (fin22)
     output$finance_chart1 <- renderPlotly({
       req(size_data())
       d <- size_data()
-
-      products <- list()
-      if ("firms_with_bank_account_pct" %in% names(d)) {
-        val <- mean(d$firms_with_bank_account_pct, na.rm = TRUE)
-        if (!is.na(val)) products$`Bank Account` <- val
-      }
-      if ("firms_with_credit_line_pct" %in% names(d)) {
-        val <- mean(d$firms_with_credit_line_pct, na.rm = TRUE)
-        if (!is.na(val)) products$`Credit Line` <- val
-      }
-      if ("loan_application_pct" %in% names(d)) {
-        val <- mean(d$loan_application_pct, na.rm = TRUE)
-        if (!is.na(val)) products$`Applied for Loan` <- val
-      }
-      if ("overdraft_facility_pct" %in% names(d)) {
-        val <- mean(d$overdraft_facility_pct, na.rm = TRUE)
-        if (!is.na(val)) products$`Overdraft Facility` <- val
-      }
-
-      if (length(products) > 0) {
-        plot_data <- data.frame(
-          product = names(products),
-          pct = unlist(products),
-          stringsAsFactors = FALSE
-        )
-
-        plot_ly(plot_data,
-                x = ~product,
-                y = ~pct,
-                type = "bar",
-                marker = list(color = "#F49B7A")) |>
-          layout(
-            title = list(text = "Financial Products Access (%)", font = list(size = 14)),
-            yaxis = list(title = "% of Firms", range = c(0, 100)),
-            xaxis = list(title = ""),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          ) |>
-          config(displayModeBar = FALSE)
-      } else {
-        plot_ly() |>
-          layout(
-            annotations = list(
-              text = "No financial access data available",
-              xref = "paper", yref = "paper",
-              x = 0.5, y = 0.5, showarrow = FALSE
-            ),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          )
-      }
+      finance_use_chart(d)
     })
 
     output$finance_chart2 <- renderPlotly({
