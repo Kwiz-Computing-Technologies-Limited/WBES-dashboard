@@ -567,9 +567,11 @@ ui <- function(request) {
     tags$head(
       tags$meta(name = "viewport", content = "width=device-width, initial-scale=1"),
       tags$link(rel = "icon", type = "image/x-icon", href = "static/favicon.ico"),
-      # Chart and map downloads, and pausing an idle page, run in the browser.
+      # Chart and map downloads, pausing an idle page, and folding the narrow-screen
+      # navbar menu after a page is chosen run in the browser.
       tags$script(src = "static/js/wbes-downloads.js", defer = NA),
       tags$script(src = "static/js/wbes-idle.js", defer = NA),
+      tags$script(src = "static/js/wbes-navbar.js", defer = NA),
       tags$style(HTML("
         /* Hide containers based on view mode */
         .desktop-view-container { display: block; }
