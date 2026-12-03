@@ -64,8 +64,11 @@ $(document).ready(function() {
   // Initialize tooltips
   $('[data-toggle="tooltip"]').tooltip();
 
-  // Smooth scroll for anchor links
-  $('a[href^="#"]').on('click', function(e) {
+  // Smooth scroll for in-page anchor links. Tab links (the navbar's pages and
+  // the cards' sub-tabs) switch panes instead and are left to Bootstrap:
+  // scrolling to the chosen pane sent a page picked from a navbar group to the
+  // bottom of the window.
+  $('a[href^="#"]').not('[data-bs-toggle], [data-toggle], [href="#"]').on('click', function(e) {
     e.preventDefault();
     var target = $(this.getAttribute('href'));
     if (target.length) {

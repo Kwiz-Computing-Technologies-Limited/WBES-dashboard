@@ -62,6 +62,19 @@ $gray-700: #495057;
   width: auto;
 }
 
+// The groups (Profiles, Benchmarks, Domains) open on a dark panel at every
+// width. Framework7's `.navbar a` rule colored their options grey (#707070 on
+// #474747, hard to read); keep them white, shaded on hover like the nav links.
+.desktop-view-container > .navbar .dropdown-menu > li > a {
+  color: #fff;
+
+  &:hover,
+  &:focus {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.15);
+  }
+}
+
 // Bootstrap folds this navbar into the menu button below 992px.
 @media (max-width: 991.98px) {
   .desktop-view-container > .navbar {
