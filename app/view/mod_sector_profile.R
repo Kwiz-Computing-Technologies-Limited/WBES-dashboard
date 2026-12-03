@@ -11,6 +11,7 @@ box::use(
   stats[setNames],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[create_chart_caption, map_with_caption],
   app/logic/stat_utils[calculate_correlation_matrix, format_correlation_table,
@@ -352,49 +353,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Get filters
       filters <- if (!is.null(global_filters)) global_filters() else list(sector = "all")
-      sector_val <- if (!is.null(filters$sector)) filters$sector else "all"
 
-      # Check if year filter is active
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
-
-      # Check if sector filter is active
-      sector_filter_active <- !is.null(sector_val) && sector_val != "all" && sector_val != ""
-
-      # Choose appropriate data source
-      # Use processed data when sector filter is active (has sector column)
-      data <- if (sector_filter_active && !is.null(wbes_data()$processed)) {
-        wbes_data()$processed  # Firm-level data with sector
-      } else if (sector_val == "all" && !use_panel) {
-        wbes_data()$latest  # Global country aggregates
-      } else if (use_panel) {
-        wbes_data()$country_panel  # Has year dimension
-      } else {
-        wbes_data()$country_sector  # Country-sector combinations
-      }
-
-      # Apply global filters if provided
-      if (!is.null(global_filters)) {
-        data <- apply_common_filters(
-          data,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates for maps
-      if (!is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords) && !"lat" %in% names(data)) {
-          data <- merge(data, coords, by = "country", all.x = TRUE)
-        }
-      }
+      # Country values for these filters, from the firms they keep (survey-weighted,
+      # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
+      data <- with_coordinates(country_values(wbes_data(), filters), wbes_data())
 
       data
     })
@@ -414,17 +376,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # Selected sector data
     sector_data <- reactive({
       req(filtered_data(), selected_sector())
-      data <- filtered_data()
-      sector_val <- selected_sector()
-
-      # If a specific sector is selected from sidebar, filter to that sector
-      # Only filter if the data has a sector column
-      if (!is.null(sector_val) && sector_val != "all" && "sector" %in% names(data)) {
-        data |> filter(!is.na(sector), sector == sector_val)
-      } else {
-        # If "all" is selected or data doesn't have sector column, return as-is
-        data
-      }
+      # filtered_data() already holds, per country, the firms of the selected sector
+      filtered_data()
     })
 
     # Geographic map for sector profile

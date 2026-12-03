@@ -12,6 +12,7 @@ box::use(
   utils[head],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
@@ -219,9 +220,9 @@ ui <- function(id) {
               ns, "firm_size_comparison", height = "350px",
               title = "Workforce Challenge by Firm Size",
               description = paste(
-                "One box per firm size group, built from country values for workforce as an",
-                "obstacle (% of firms): the box holds the middle half of countries and the line",
-                "inside is the median."
+                "One box per firm size, from each country's own firms of that size: the share",
+                "naming workforce skills a major obstacle (%). The box holds the middle half of",
+                "countries and the line inside is the median."
               )
             )
           )
@@ -260,19 +261,6 @@ ui <- function(id) {
 server <- function(id, wbes_data, global_filters = NULL) {
   moduleServer(id, function(input, output, session) {
 
-    # Update filters
-    observeEvent(wbes_data(), {
-      req(wbes_data())
-      d <- wbes_data()$latest
-      # Filter out NA values from region and firm_size
-      regions_vec <- unique(d$region) |> stats::na.omit() |> as.character() |> sort()
-      firm_sizes_vec <- unique(d$firm_size) |> stats::na.omit() |> as.character() |> sort()
-      regions <- c("All" = "all", setNames(regions_vec, regions_vec))
-      firm_sizes <- c("All" = "all", setNames(firm_sizes_vec, firm_sizes_vec))
-      shiny::updateSelectInput(session, "region", choices = regions)
-      shiny::updateSelectInput(session, "firm_size", choices = firm_sizes)
-    })
-
     # Filtered data with global filters
     filtered <- reactive({
       req(wbes_data())
@@ -280,55 +268,18 @@ server <- function(id, wbes_data, global_filters = NULL) {
       # Get filters - always access global_filters() to establish reactive dependency
       filters <- if (!is.null(global_filters)) global_filters() else NULL
 
-      # Check if year filter is active
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
+      # Country values for these filters, from the firms they keep (survey-weighted,
+      # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
+      with_coordinates(country_values(wbes_data(), filters), wbes_data())
+    })
 
-      # Check if sector filter is active
-      sector_filter_active <- !is.null(filters$sector) &&
-                              filters$sector != "all" &&
-                              filters$sector != ""
-
-      # Choose appropriate data source based on active filters
-      d <- if (sector_filter_active && !is.null(wbes_data()$country_sector)) {
-        wbes_data()$country_sector  # Country-sector combinations
-      } else if (use_panel) {
-        wbes_data()$country_panel  # Has year dimension
-      } else {
-        wbes_data()$latest  # Global country aggregates
-      }
-
-      # Apply global filters if provided
-      if (!is.null(filters)) {
-        d <- apply_common_filters(
-          d,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates for maps
-      if (!is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords) && !"lat" %in% names(d)) {
-          d <- merge(d, coords, by = "country", all.x = TRUE)
-        }
-      }
-
-      # Apply local module filters if they exist
-      if (!is.null(input$region) && input$region != "all" && !is.na(input$region)) {
-        d <- d |> filter(!is.na(region) & region == input$region)
-      }
-      if (!is.null(input$firm_size) && input$firm_size != "all" && !is.na(input$firm_size)) {
-        d <- d |> filter(!is.na(firm_size) & firm_size == input$firm_size)
-      }
-      d
+    # Country values per firm size: each country's own small, medium and large
+    # firms (survey-weighted), one row per country and size. The firm-size boxes
+    # are built from these.
+    by_size <- reactive({
+      req(wbes_data())
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      country_values(wbes_data(), filters, group = "firm_size")
     })
 
     # Interactive Map
@@ -478,36 +429,21 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Regional data reactive that respects global filters
     regional_filtered <- reactive({
-      req(wbes_data())
-
-      # Check if year filter is active
-      filters <- if (!is.null(global_filters)) global_filters() else NULL
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
-
-      if (use_panel) {
-        # Aggregate from filtered country_panel data by region
-        data <- filtered()
-        if (is.null(data) || nrow(data) == 0 || !"region" %in% names(data)) {
-          return(NULL)
-        }
-
-        # Aggregate by region
-        regional_agg <- data |>
-          filter(!is.na(region)) |>
-          group_by(region) |>
-          summarise(
-            IC.FRM.FEMW.ZS = mean(IC.FRM.FEMW.ZS, na.rm = TRUE),
-            IC.FRM.FEMO.ZS = mean(IC.FRM.FEMO.ZS, na.rm = TRUE),
-            female_workers_pct = mean(IC.FRM.FEMW.ZS, na.rm = TRUE),
-            female_ownership_pct = mean(IC.FRM.FEMO.ZS, na.rm = TRUE),
-            .groups = "drop"
-          )
-        return(regional_agg)
-      } else {
-        # Use pre-computed regional data
-        return(wbes_data()$regional)
+      # Average of the countries in view, per region (each country counts once)
+      data <- filtered()
+      if (is.null(data) || nrow(data) == 0 || !"region" %in% names(data)) {
+        return(NULL)
       }
+      data |>
+        filter(!is.na(region)) |>
+        group_by(region) |>
+        summarise(
+          IC.FRM.FEMW.ZS = mean(IC.FRM.FEMW.ZS, na.rm = TRUE),
+          IC.FRM.FEMO.ZS = mean(IC.FRM.FEMO.ZS, na.rm = TRUE),
+          female_workers_pct = mean(IC.FRM.FEMW.ZS, na.rm = TRUE),
+          female_ownership_pct = mean(IC.FRM.FEMO.ZS, na.rm = TRUE),
+          .groups = "drop"
+        )
     })
 
     # Participation chart
@@ -763,8 +699,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Firm size comparison
     output$firm_size_comparison <- renderPlotly({
-      req(filtered())
-      d <- filtered()
+      req(by_size())
+      d <- by_size()
 
       if (is.null(d) || !"IC.FRM.WKFC.ZS" %in% names(d)) return(NULL)
 

@@ -12,6 +12,7 @@ box::use(
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/stat_utils[calculate_correlation_matrix, format_correlation_table,
@@ -382,54 +383,12 @@ server <- function(id, wbes_data, global_filters = NULL) {
       filters <- if (!is.null(global_filters)) {
         global_filters()  # This establishes reactive dependency on all filter changes
       } else {
-        list(region = "all", sector = "all", firm_size = "all", income = "all", year = "all")
-      }
-      region_val <- if (!is.null(filters$region)) filters$region else "all"
-
-      # Check if year filter is active
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
-
-      # Check if sector filter is active (not "all" or empty)
-      sector_filter_active <- !is.null(filters$sector) &&
-                              filters$sector != "all" &&
-                              filters$sector != ""
-
-      # Choose appropriate data source
-      # Priority: sector filter > year filter > region filter > default latest
-      # Use country_sector when sector filter is active (has both country and sector columns)
-      data <- if (sector_filter_active && !is.null(wbes_data()$country_sector)) {
-        wbes_data()$country_sector  # Country-sector combinations (has sector column)
-      } else if (use_panel) {
-        wbes_data()$country_panel  # Has year dimension
-      } else if (region_val == "all") {
-        wbes_data()$latest  # Global country aggregates
-      } else {
-        wbes_data()$country_region  # Country-region combinations
+        list(region = "all", sector = "all", firm_size = "all", income = "all", year = "latest")
       }
 
-      # Apply global filters if provided
-      if (!is.null(global_filters)) {
-        data <- apply_common_filters(
-          data,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates for maps (always, not just for panel data)
-      if (!is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords) && !"lat" %in% names(data)) {
-          data <- merge(data, coords, by = "country", all.x = TRUE)
-        }
-      }
+      # Country values for these filters, from the firms they keep (survey-weighted,
+      # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
+      data <- with_coordinates(country_values(wbes_data(), filters), wbes_data())
 
       data
     })

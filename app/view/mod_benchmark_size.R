@@ -15,6 +15,7 @@ box::use(
   utils[write.csv],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map_3d, get_country_coordinates],
   app/logic/scatter_utils[create_scatter_with_trend],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption,
@@ -617,40 +618,16 @@ ui <- function(id) {
 server <- function(id, wbes_data, global_filters = NULL) {
   moduleServer(id, function(input, output, session) {
 
-    # Filtered data (EXCEPT firm_size filter)
+    # Country values per firm size (EXCEPT the size filter: every size is
+    # compared). Each row is one country's firms of one size, survey-weighted,
+    # at the country's latest survey unless the Year filter says otherwise; with
+    # Group By Sector, one row per country, size and sector.
     filtered_data <- reactive({
       req(wbes_data())
-
-      # Use country_panel (has year) if year filter is active, otherwise use latest
       filters <- if (!is.null(global_filters)) global_filters() else NULL
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
-
-      data <- if (use_panel) wbes_data()$country_panel else wbes_data()$latest
-
-      if (!is.null(filters)) {
-        data <- apply_common_filters(
-          data,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = "all",
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates if using panel data
-      if (use_panel && !is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords)) {
-          data <- merge(data, coords, by = "country", all.x = TRUE)
-        }
-      }
-
-      data
+      if (!is.null(filters)) filters$firm_size <- "all"
+      group <- c("firm_size", if (identical(input$group_dimension, "sector")) "sector")
+      with_coordinates(country_values(wbes_data(), filters, group = group), wbes_data())
     })
 
     # Data filtered by selected sizes
@@ -664,6 +641,14 @@ server <- function(id, wbes_data, global_filters = NULL) {
       }
 
       data
+    })
+
+    # Map rows: one circle per country, from its firms of the sizes picked
+    size_map_data <- reactive({
+      req(wbes_data(), input$sizes_compare)
+      filters <- if (!is.null(global_filters)) global_filters() else list()
+      filters$firm_size <- input$sizes_compare
+      with_coordinates(country_values(wbes_data(), filters), wbes_data())
     })
 
     # Update size choices
@@ -1275,7 +1260,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         "firms_with_generator_pct" = list(palette = "Oranges", label = "Generator Usage (%)"),
         list(palette = "YlOrRd", label = indicator)
       )
-      create_wbes_map_3d(data = selected_size_data(), coordinates = get_country_coordinates(wbes_data()),
+      create_wbes_map_3d(data = size_map_data(), coordinates = get_country_coordinates(wbes_data()),
                          color_col = indicator, size_col = indicator,
                          color_label = palette_info$label, size_label = palette_info$label, color_palette = palette_info$palette)
     })
@@ -1299,7 +1284,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         "collateral_required_pct" = list(palette = "YlOrRd", label = "Collateral Required (%)"),
         list(palette = "YlGn", label = indicator)
       )
-      create_wbes_map_3d(data = selected_size_data(), coordinates = get_country_coordinates(wbes_data()),
+      create_wbes_map_3d(data = size_map_data(), coordinates = get_country_coordinates(wbes_data()),
                          color_col = indicator, size_col = indicator,
                          color_label = palette_info$label, size_label = palette_info$label, color_palette = palette_info$palette)
     })
@@ -1322,7 +1307,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         "corruption_obstacle_pct" = list(palette = "Reds", label = "Corruption Obstacle (%)"),
         list(palette = "YlOrRd", label = indicator)
       )
-      create_wbes_map_3d(data = selected_size_data(), coordinates = get_country_coordinates(wbes_data()),
+      create_wbes_map_3d(data = size_map_data(), coordinates = get_country_coordinates(wbes_data()),
                          color_col = indicator, size_col = indicator,
                          color_label = palette_info$label, size_label = palette_info$label, color_palette = palette_info$palette)
     })
@@ -1345,7 +1330,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         "female_workers_pct" = list(palette = "Purples", label = "Female Workers (%)"),
         list(palette = "PuRd", label = indicator)
       )
-      create_wbes_map_3d(data = selected_size_data(), coordinates = get_country_coordinates(wbes_data()),
+      create_wbes_map_3d(data = size_map_data(), coordinates = get_country_coordinates(wbes_data()),
                          color_col = indicator, size_col = indicator,
                          color_label = palette_info$label, size_label = palette_info$label, color_palette = palette_info$palette)
     })
@@ -1368,7 +1353,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         "export_firms_pct" = list(palette = "Blues", label = "Export Firms (%)"),
         list(palette = "YlGn", label = indicator)
       )
-      create_wbes_map_3d(data = selected_size_data(), coordinates = get_country_coordinates(wbes_data()),
+      create_wbes_map_3d(data = size_map_data(), coordinates = get_country_coordinates(wbes_data()),
                          color_col = indicator, size_col = indicator,
                          color_label = palette_info$label, size_label = palette_info$label, color_palette = palette_info$palette)
     })
@@ -1391,7 +1376,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         "security_costs_pct" = list(palette = "Oranges", label = "Security Costs (% Sales)"),
         list(palette = "YlOrRd", label = indicator)
       )
-      create_wbes_map_3d(data = selected_size_data(), coordinates = get_country_coordinates(wbes_data()),
+      create_wbes_map_3d(data = size_map_data(), coordinates = get_country_coordinates(wbes_data()),
                          color_col = indicator, size_col = indicator,
                          color_label = palette_info$label, size_label = palette_info$label, color_palette = palette_info$palette)
     })
@@ -1896,10 +1881,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Overview Statistics
     output$overview_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_size_data())
+      # Each country's value for each selected size is one observation
+      d <- selected_size_data()
 
-      if (nrow(d) < 3) {
+      if (length(unique(comparison_data()$firm_size)) < 3) {
         return(tags$div(class = "text-muted small", "Select at least 3 firm sizes for statistical analysis"))
       }
 
@@ -1932,8 +1918,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Infrastructure Statistics
     output$infra_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_size_data())
+      # Each country's value for each selected size is one observation
+      d <- selected_size_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -1963,8 +1950,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Finance Statistics
     output$finance_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_size_data())
+      # Each country's value for each selected size is one observation
+      d <- selected_size_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -1994,8 +1982,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Governance Statistics
     output$governance_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_size_data())
+      # Each country's value for each selected size is one observation
+      d <- selected_size_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -2024,8 +2013,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Workforce Statistics
     output$workforce_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_size_data())
+      # Each country's value for each selected size is one observation
+      d <- selected_size_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -2054,8 +2044,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Performance Statistics
     output$performance_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_size_data())
+      # Each country's value for each selected size is one observation
+      d <- selected_size_data()
 
       if (nrow(d) < 3) return(NULL)
 
@@ -2085,8 +2076,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Crime Statistics
     output$crime_stats <- renderUI({
-      req(comparison_data())
-      d <- comparison_data()
+      req(comparison_data(), selected_size_data())
+      # Each country's value for each selected size is one observation
+      d <- selected_size_data()
 
       if (nrow(d) < 3) return(NULL)
 

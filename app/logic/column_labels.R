@@ -94,7 +94,7 @@ create_wbes_label_mapping <- function(data = NULL) {
     "infrast2" = "Power Outage Duration",
     "infrast3" = "Generator Ownership",
     "infrast4" = "Water Supply Insufficiency",
-    "IC.FRM.OUTG.ZS" = "Firms Experiencing Power Outages (%)",
+    "IC.FRM.OUTG.ZS" = "Power Outages per Month",
     "IC.FRM.ELEC.ZS" = "Electricity as Major Obstacle (%)",
     "IC.FRM.INFRA.ZS" = "Infrastructure as Major Obstacle (%)",
 
@@ -105,7 +105,7 @@ create_wbes_label_mapping <- function(data = NULL) {
     "fin10" = "Collateral Required for Loan (% of loan value)",
     "IC.FRM.FINA.ZS" = "Access to Finance as Major Obstacle (%)",
     "IC.FRM.BANK.ZS" = "Firms with Bank Account (%)",
-    "IC.FRM.CRED.ZS" = "Firms with Credit Constraint (%)",
+    "IC.FRM.CRED.ZS" = "Loan Application Rejected (%)",
 
     # Corruption and Governance
     "graft3" = "Bribery Incidence (% of firms)",
@@ -151,6 +151,9 @@ create_wbes_label_mapping <- function(data = NULL) {
     "female_workers_pct" = "Female Workers (%)",
     "crime_obstacle_pct" = "Crime as Obstacle (%)",
     "security_costs_pct" = "Security Costs (% of sales)",
+    "finance_obstacle_pct" = "Access to Finance as Major Obstacle (%)",
+    "working_capital_other_pct" = "Working Capital from Other Financing (%)",
+    "supplier_credit_wc_pct" = "Firms Using Supplier Credit for Working Capital (%)",
     "sample_weight" = "Sample Weight",
     "sample_size" = "Sample Size",
     "response_rate" = "Response Rate (%)",

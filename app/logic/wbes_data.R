@@ -15,6 +15,7 @@ box::use(
   arrow[as_arrow_table],
   countrycode[countrycode],
   app/logic/column_labels[extract_column_labels, create_wbes_label_mapping],
+  app/logic/firm_aggregates[build_country_tables],
   app/logic/wb_integration[get_or_fetch_wb_data, get_wb_income_classifications, enrich_wbes_with_income],
   app/logic/parquet_cache[is_parquet_cache_fresh, load_wbes_parquet, save_wbes_parquet, to_df,
                           lazy_filter, lazy_select, lazy_summarise, is_lazy_arrow, force_collect]
@@ -332,14 +333,9 @@ load_microdata <- function(dta_files) {
     "internet_disruptions_pct", "days_to_internet_connection", "website_pct",
     # Crime losses column
     "crime_losses_pct",
-    # Financial access columns for Country Profile detailed charts
-    "loan_application_pct", "overdraft_facility_pct",
-    # Bribery columns for Country Profile governance charts
-    "bribe_for_permit", "bribe_for_import", "bribe_for_utilities", "bribe_for_tax", "bribe_for_contract",
+    # Financial access columns (fin16, fin9, fin22; see process_microdata)
+    "finance_obstacle_pct", "working_capital_other_pct", "supplier_credit_wc_pct",
     "mgmt_time_regulations_pct",
-    # Loan application reason columns for Finance Access charts
-    "no_need_for_loan", "loan_procedures_complex", "loan_interest_high", "insufficient_collateral", "loan_size_inadequate",
-    "days_to_get_loan",
     # Add IC.FRM.* aliases (only those that exist)
     "IC.FRM.CORR.ZS", "IC.FRM.BRIB.ZS", "IC.FRM.CAPU.ZS", "IC.FRM.OUTG.ZS",
     "IC.FRM.FINA.ZS", "IC.FRM.BANK.ZS", "IC.FRM.CRED.ZS", "IC.FRM.FEMO.ZS",
@@ -350,104 +346,24 @@ load_microdata <- function(dta_files) {
   # Filter for valid columns that exist in the data
   available_metric_cols <- metric_cols[metric_cols %in% names(processed)]
 
-  # SEQUENTIAL AGGREGATION: More efficient than parallel for large dataframes
+  # Country, size, sector and region tables, from the firms themselves:
+  # survey-weighted means, each country at its latest survey (the panel keeps
+  # every survey year). See app/logic/firm_aggregates.R.
+  log_info("Creating country-level tables (survey-weighted, latest survey)...")
+  tables <- build_country_tables(processed, available_metric_cols)
+  country_aggregates <- tables$latest
+  country_panel <- tables$country_panel
+  country_sector_aggregates <- tables$country_sector
+  country_size_aggregates <- tables$country_size
+  country_region_aggregates <- tables$country_region
+  regional_aggregates <- tables$regional
 
-  # (Parallel processing has too much overhead copying 1GB+ data to workers)
-  log_info("Creating aggregates sequentially...")
-
-  # Country aggregates
-  log_info("  Creating country aggregates...")
-  country_aggregates <- processed |>
-    filter(!is.na(country) & !is.na(country_code)) |>
-    group_by(country, country_code) |>
-    summarise(
-      across(all_of(available_metric_cols), ~mean(.x, na.rm = TRUE), .names = "{.col}"),
-      region = first_non_na(region),
-      income = first_non_na(income),
-      firm_size = first_non_na(firm_size),
-      sector = first_non_na(sector),
-      sample_size = n(),
-      .groups = "drop"
-    )
-
-  # Country-year panel
-  log_info("  Creating country-year panel...")
-  country_panel <- processed |>
-    filter(!is.na(country) & !is.na(year)) |>
-    group_by(country, year) |>
-    summarise(
-      across(all_of(available_metric_cols), ~mean(.x, na.rm = TRUE), .names = "{.col}"),
-      region = first_non_na(region),
-      income = first_non_na(income),
-      firm_size = first_non_na(firm_size),
-      sample_size = n(),
-      .groups = "drop"
-    )
-
-  # Country-sector aggregates
-  log_info("  Creating country-sector aggregates...")
-  country_sector_aggregates <- processed |>
-    filter(!is.na(country) & !is.na(country_code) & !is.na(sector)) |>
-    group_by(country, country_code, sector) |>
-    summarise(
-      across(all_of(available_metric_cols), ~mean(.x, na.rm = TRUE), .names = "{.col}"),
-      region = first_non_na(region),
-      income = first_non_na(income),
-      firm_size = first_non_na(firm_size),
-      year = first_non_na(year),  # Preserve survey year for display
-      sample_size = n(),
-      .groups = "drop"
-    )
-
-  # Country-size aggregates
-  log_info("  Creating country-size aggregates...")
-  country_size_aggregates <- processed |>
-    filter(!is.na(country) & !is.na(country_code) & !is.na(firm_size)) |>
-    group_by(country, country_code, firm_size) |>
-    summarise(
-      across(all_of(available_metric_cols), ~mean(.x, na.rm = TRUE), .names = "{.col}"),
-      region = first_non_na(region),
-      income = first_non_na(income),
-      sector = first_non_na(sector),
-      sample_size = n(),
-      .groups = "drop"
-    )
-
-  # Country-region aggregates
-  log_info("  Creating country-region aggregates...")
-  country_region_aggregates <- processed |>
-    filter(!is.na(country) & !is.na(country_code) & !is.na(region)) |>
-    group_by(country, country_code, region) |>
-    summarise(
-      across(all_of(available_metric_cols), ~mean(.x, na.rm = TRUE), .names = "{.col}"),
-      income = first_non_na(income),
-      firm_size = first_non_na(firm_size),
-      sector = first_non_na(sector),
-      sample_size = n(),
-      .groups = "drop"
-    )
-
-  # Regional aggregates (aggregate by region only - needed by domain modules)
-  log_info("  Creating regional aggregates...")
-  regional_aggregates <- processed |>
-    filter(!is.na(region)) |>
-    group_by(region) |>
-    summarise(
-      across(all_of(available_metric_cols), ~mean(.x, na.rm = TRUE), .names = "{.col}"),
-      countries_count = length(unique(country[!is.na(country)])),
-      sample_size = n(),
-      .groups = "drop"
-    )
-
-  # Log results
   log_info(sprintf("Country aggregates created: %d countries", nrow(country_aggregates)))
   log_info(sprintf("Country panel created: %d country-year observations", nrow(country_panel)))
   log_info(sprintf("Country-sector aggregates created: %d combinations", nrow(country_sector_aggregates)))
   log_info(sprintf("Country-size aggregates created: %d combinations", nrow(country_size_aggregates)))
   log_info(sprintf("Country-region aggregates created: %d combinations", nrow(country_region_aggregates)))
   log_info(sprintf("Regional aggregates created: %d regions", nrow(regional_aggregates)))
-
-  # Explicit memory cleanup after parallel operations
   gc()
 
   # Get country coordinates and merge with aggregates
@@ -596,27 +512,19 @@ process_microdata <- function(data) {
       firms_with_bank_account_pct = coalesce_num(get0("fin15", ifnotfound = NULL)),
       loan_rejection_rate_pct = coalesce_num(get0("fin21", ifnotfound = NULL)),
       collateral_required_pct = coalesce_num(get0("fin10", ifnotfound = NULL)),
-      # Detailed finance access indicators
-      loan_application_pct = coalesce_num(get0("fin16", ifnotfound = NULL)),  # Applied for loan
-      overdraft_facility_pct = coalesce_num(get0("fin9", ifnotfound = NULL)),  # Has overdraft
-      # Loan application details
-      no_need_for_loan = coalesce_num(get0("fin19a", ifnotfound = NULL)),  # Main reason: no need
-      loan_procedures_complex = coalesce_num(get0("fin19b", ifnotfound = NULL)),  # Complex procedures
-      loan_interest_high = coalesce_num(get0("fin19c", ifnotfound = NULL)),  # Interest rates high
-      insufficient_collateral = coalesce_num(get0("fin19d", ifnotfound = NULL)),  # Lack collateral
-      loan_size_inadequate = coalesce_num(get0("fin19e", ifnotfound = NULL)),  # Loan size
-      # Loan processing
-      days_to_get_loan = coalesce_num(get0("fin22", ifnotfound = NULL)),  # Days to process loan
+      # Detailed finance indicators, named for what the survey variable measures
+      # (they were once named loan_application_pct, overdraft_facility_pct and
+      # days_to_get_loan; data_artifacts$fix_legacy_columns() renames old files).
+      # fin16: % of firms naming access to finance a major or very severe constraint
+      finance_obstacle_pct = coalesce_num(get0("fin16", ifnotfound = NULL)),
+      # fin9: proportion of working capital financed by other financing (%)
+      working_capital_other_pct = coalesce_num(get0("fin9", ifnotfound = NULL)),
+      # fin22: % of firms using supplier or customer credit for working capital
+      supplier_credit_wc_pct = coalesce_num(get0("fin22", ifnotfound = NULL)),
 
       # Corruption and governance
       bribery_incidence_pct = coalesce_num(get0("graft3", ifnotfound = NULL)),
       corruption_obstacle_pct = coalesce_num(get0("corr11", ifnotfound = NULL)),
-      # Bribery by transaction type
-      bribe_for_permit = coalesce_num(get0("j7a", ifnotfound = NULL)),  # Construction permit
-      bribe_for_import = coalesce_num(get0("j7b", ifnotfound = NULL)),  # Import license
-      bribe_for_utilities = coalesce_num(get0("j7c", ifnotfound = NULL)),  # Utility connection
-      bribe_for_tax = coalesce_num(get0("j7d", ifnotfound = NULL)),  # Tax assessment
-      bribe_for_contract = coalesce_num(get0("j7e", ifnotfound = NULL)),  # Government contract
       # Management time spent (reg1 = Senior management time spent dealing with government regulations)
       mgmt_time_regulations_pct = coalesce_num(get0("reg1", ifnotfound = NULL)),  # Time on regulations (correct column is reg1)
 
@@ -649,9 +557,9 @@ process_microdata <- function(data) {
       IC.FRM.BRIB.ZS = coalesce(bribery_incidence_pct, NA_real_),        # Bribery incidence
       IC.FRM.CAPU.ZS = coalesce(capacity_utilization_pct, NA_real_),     # Capacity utilization
       IC.FRM.OUTG.ZS = coalesce(power_outages_per_month, NA_real_),      # Power outages
-      IC.FRM.FINA.ZS = coalesce_num(get0("fin14", ifnotfound = NULL), NA_real_),  # Finance obstacle
+      IC.FRM.FINA.ZS = coalesce(finance_obstacle_pct, NA_real_),         # Finance obstacle (fin16)
       IC.FRM.BANK.ZS = coalesce(firms_with_bank_account_pct, NA_real_),  # Bank account access
-      IC.FRM.CRED.ZS = coalesce(loan_rejection_rate_pct, NA_real_),      # Credit constraints
+      IC.FRM.CRED.ZS = coalesce(loan_rejection_rate_pct, NA_real_),      # Loan application rejected (fin21)
       IC.FRM.FEMO.ZS = coalesce(female_ownership_pct, NA_real_),         # Female ownership
       IC.FRM.FEMW.ZS = coalesce(female_workers_pct, NA_real_),           # Female workforce
       IC.FRM.EXPRT.ZS = coalesce(export_firms_pct, NA_real_),            # Export orientation
@@ -772,11 +680,6 @@ weighted_mean_safe <- function(x, w = NULL) {
     return(weighted.mean(x, w, na.rm = TRUE))
   }
   mean(x, na.rm = TRUE)
-}
-
-first_non_na <- function(x) {
-  idx <- which(!is.na(x))[1]
-  if (is.na(idx)) NA else x[idx]
 }
 
 #' Extract country list from microdata

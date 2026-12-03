@@ -17,6 +17,7 @@ box::use(
   rlang[sym, `%||%`],
   app/logic/shared_filters[apply_common_filters, parse_country_list],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, firm_rows, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/scatter_utils[create_scatter_with_trend],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption,
@@ -789,41 +790,20 @@ ui <- function(id) {
 server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NULL) {
   moduleServer(id, function(input, output, session) {
 
-    # Filtered data with global filters applied
+    # Country values for the sidebar filters, from the firms they keep
+    # (survey-weighted, latest survey unless the Year filter says otherwise).
     filtered_data <- reactive({
       req(wbes_data())
-
-      # Use country_panel (has year) if year filter is active, otherwise use latest
       filters <- if (!is.null(global_filters)) global_filters() else NULL
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
+      with_coordinates(country_values(wbes_data(), filters), wbes_data())
+    })
 
-      data <- if (use_panel) wbes_data()$country_panel else wbes_data()$latest
-
-      # If global filters are provided, use them
-      if (!is.null(filters)) {
-        data <- apply_common_filters(
-          data,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates if using panel data (for maps)
-      if (use_panel && !is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords)) {
-          data <- merge(data, coords, by = "country", all.x = TRUE)
-        }
-      }
-
-      data
+    # Group By Firm Size: each compared country's own small, medium and large firms
+    size_rows <- reactive({
+      req(wbes_data(), input$countries_compare)
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      d <- country_values(wbes_data(), filters, group = "firm_size")
+      d[d$country %in% input$countries_compare, , drop = FALSE]
     })
 
     # Update country choices from filtered data
@@ -856,11 +836,13 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
     # Firm-level data filtered by selected countries (for statistical tests)
     firm_level_data <- reactive({
       req(wbes_data(), input$countries_compare)
-      firm_data <- wbes_data()$processed
       # Aggregated cells carry no firm-level spread, so tests would be meaningless.
-      if (is.null(firm_data) || is_aggregated(wbes_data())) return(NULL)
-      firm_data <- filter(firm_data, country %in% input$countries_compare)
-      firm_data
+      if (is.null(wbes_data()$processed) || is_aggregated(wbes_data())) return(NULL)
+      # The same firms the charts summarise: the sidebar filters' survey years,
+      # sectors and sizes
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      firm_data <- firm_rows(wbes_data(), filters)
+      filter(firm_data, country %in% input$countries_compare)
     })
 
     # Get the current grouping dimension
@@ -883,6 +865,9 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         result$group_value <- NA_character_
         return(result)
       }
+
+      # Firm size is not a country attribute: use each country's own firms of each size
+      if (dim == "firm_size") data <- size_rows()
 
       # Check if dimension column exists
       if (!dim %in% names(data)) {

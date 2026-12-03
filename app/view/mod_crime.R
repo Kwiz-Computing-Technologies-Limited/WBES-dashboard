@@ -12,6 +12,7 @@ box::use(
   utils[head],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
+  app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
@@ -165,8 +166,8 @@ ui <- function(id) {
             chart_with_download(
               ns, "firm_size_security", height = "350px", title = "Security by Firm Size",
               description = paste(
-                "Per firm-size group of countries in view, red boxes show crime as a major",
-                "obstacle (% of firms), orange boxes security costs (% of sales) times 10. A box",
+                "For each firm size, red boxes show crime as a major obstacle (% of each country's",
+                "firms of that size), orange boxes security costs (% of sales) times 10. A box",
                 "holds the middle half of countries; its inner line is the median."
               )
             )
@@ -245,44 +246,19 @@ server <- function(id, wbes_data, global_filters = NULL) {
     filtered <- reactive({
       req(wbes_data())
 
-      # Use country_panel (has year) if year filter is active, otherwise use latest
       filters <- if (!is.null(global_filters)) global_filters() else NULL
-      use_panel <- !is.null(filters$year) && length(filters$year) > 0 &&
-                   !all(filters$year %in% c("all", NA))
+      # Country values for these filters, from the firms they keep (survey-weighted,
+      # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
+      with_coordinates(country_values(wbes_data(), filters), wbes_data())
+    })
 
-      d <- if (use_panel) wbes_data()$country_panel else wbes_data()$latest
-
-      # Apply global filters if provided
-      if (!is.null(filters)) {
-        d <- apply_common_filters(
-          d,
-          region_value = filters$region,
-          sector_value = filters$sector,
-          firm_size_value = filters$firm_size,
-          income_value = filters$income,
-          year_value = filters$year,
-          custom_regions = filters$custom_regions,
-          custom_sectors = filters$custom_sectors,
-          filter_by_region_fn = filter_by_region
-        )
-      }
-
-      # Add coordinates if using panel data (for maps)
-      if (use_panel && !is.null(wbes_data()$country_coordinates)) {
-        coords <- wbes_data()$country_coordinates
-        if ("lat" %in% names(coords) && "lng" %in% names(coords)) {
-          d <- merge(d, coords, by = "country", all.x = TRUE)
-        }
-      }
-
-      # Apply local module filters if they exist
-      if (!is.null(input$region) && input$region != "all" && !is.na(input$region)) {
-        d <- d |> filter(!is.na(region) & region == input$region)
-      }
-      if (!is.null(input$firm_size) && input$firm_size != "all" && !is.na(input$firm_size)) {
-        d <- d |> filter(!is.na(firm_size) & firm_size == input$firm_size)
-      }
-      d
+    # Country values per firm size: each country's own small, medium and large
+    # firms (survey-weighted), one row per country and size. The firm-size boxes
+    # are built from these.
+    by_size <- reactive({
+      req(wbes_data())
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
+      country_values(wbes_data(), filters, group = "firm_size")
     })
 
     # Interactive Map
@@ -538,8 +514,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Firm size security
     output$firm_size_security <- renderPlotly({
-      req(filtered())
-      d <- filtered()
+      req(by_size())
+      d <- by_size()
 
       if (is.null(d) || !"IC.FRM.CRIM.ZS" %in% names(d) || !"IC.FRM.SECU.ZS" %in% names(d)) return(NULL)
 

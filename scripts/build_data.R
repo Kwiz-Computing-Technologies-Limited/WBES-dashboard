@@ -120,11 +120,8 @@ metric_cols <- c(
   "water_insufficiency_pct", "water_shortages_per_month", "water_shortage_duration_hrs",
   "days_to_water_connection", "transport_perception_index", "transport_biggest_obstacle",
   "internet_disruptions_pct", "days_to_internet_connection", "website_pct",
-  "crime_losses_pct", "loan_application_pct", "overdraft_facility_pct",
-  "bribe_for_permit", "bribe_for_import", "bribe_for_utilities", "bribe_for_tax",
-  "bribe_for_contract", "mgmt_time_regulations_pct",
-  "no_need_for_loan", "loan_procedures_complex", "loan_interest_high",
-  "insufficient_collateral", "loan_size_inadequate", "days_to_get_loan"
+  "crime_losses_pct", "finance_obstacle_pct", "working_capital_other_pct",
+  "supplier_credit_wc_pct", "mgmt_time_regulations_pct"
 )
 if (!is.null(data$processed)) {
   pcols <- names(data$processed)
