@@ -259,7 +259,7 @@ https://kwizresearch.com
 **Kwiz Computing Technologies**
 
 - 🌐 Website: [kwizresearch.com](https://kwizresearch.com)
-- 📧 Email: jeankwizera@kwizresearch.com
+- 📧 Email: info@kwizresearch.com
 - 💼 LinkedIn: [Jean Victor Kwizera](https://linkedin.com/in/jean-victor-kwizera)
 
 For custom development, consultancy, or enterprise licensing inquiries, please contact us.
