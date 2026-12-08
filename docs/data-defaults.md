@@ -38,3 +38,4 @@ Jean approved the plan in `docs/informal-sector-review.md` on 8 December 2026: "
 | Breakdowns | Activity (makes goods, resells, provides services), owner's gender, and size band (1, 2, 3 to 4, 5 or more people). The formal firm-size classes do not apply: almost every informal business is below the smallest formal class. |
 | Sidebar filters | Region and Income Group apply to the informal pages; Sector, Firm Size and Survey Year belong to the formal surveys. |
 | Headline tiles | The Overview's "typical survey" tiles are the median of the surveys' own figures (each survey's cities together), with the number of surveys that asked. |
+| Tests next to the data | `modal run deploy/modal/wbes_build.py --step tests` runs the full suite on Modal with the private firm table from the Volume, so a laptop short of memory need not. The PR gate still runs the suite on its own side before a hand-over. |

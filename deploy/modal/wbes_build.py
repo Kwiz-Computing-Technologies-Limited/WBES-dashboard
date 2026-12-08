@@ -6,6 +6,7 @@ ETL there, in the same image as the dashboard (the repository Dockerfile):
 
     modal run deploy/modal/wbes_build.py --step formal
     modal run deploy/modal/wbes_build.py --step informal
+    modal run deploy/modal/wbes_build.py --step tests      (the test suite, next to the data)
 
 - formal: scripts/build_data.R on the Indicators Database .dta. The firm-level
   table (processed.parquet, private) stays in the Volume at
@@ -59,6 +60,22 @@ else:
     image = modal.Image.debian_slim()
 
 app = modal.App("wbes-data-build", image=image)
+
+# The test suite's own needs on top of the dashboard image: testthat, withr,
+# shinytest2 and a headless Chromium for the shinytest2 run of the whole app.
+test_image = image.run_commands(
+    # Google Chrome from Google's signed apt repository (Ubuntu's chromium is a snap)
+    "apt-get update && apt-get install -y --no-install-recommends wget gnupg ca-certificates",
+    "wget -q -O /usr/share/keyrings/google-linux.asc https://dl.google.com/linux/linux_signing_key.pub",
+    "echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/google-linux.asc] "
+    "http://dl.google.com/linux/chrome/deb/ stable main' > /etc/apt/sources.list.d/google-chrome.list",
+    "apt-get update && apt-get install -y --no-install-recommends google-chrome-stable && rm -rf /var/lib/apt/lists/*",
+    # Modal runs as root, where Chrome needs --no-sandbox
+    "printf '#!/bin/sh\\nexec /usr/bin/google-chrome --no-sandbox \"$@\"\\n' > /usr/local/bin/chrome-root "
+    "&& chmod +x /usr/local/bin/chrome-root",
+    "R -q -e \"install.packages(c('testthat','withr','shinytest2','chromote'), Ncpus = 4); "
+    "if (!all(c('testthat','shinytest2') %in% rownames(installed.packages()))) quit(status = 1)\"",
+).env({"CHROMOTE_CHROME": "/usr/local/bin/chrome-root", "LANG": "C.UTF-8"}) if modal.is_local() else image
 
 
 def _run(cmd: list[str], log: str) -> int:
@@ -114,9 +131,25 @@ def informal() -> dict:
     return res
 
 
+@app.function(image=test_image, volumes={MNT: VOLUME}, cpu=4, memory=16384, timeout=60 * 60)
+def tests() -> dict:
+    """The repository's test suite, with the private firm table from the Volume.
+
+    Runs where the data is, so a laptop low on memory need not. The image holds
+    the working tree it was built from (the commit being tested).
+    """
+    proc = pathlib.Path("/srv/app/data/processed")
+    src = pathlib.Path(MNT) / "build/formal/processed.parquet"
+    if src.exists():
+        subprocess.run(["cp", str(src), str(proc / "processed.parquet")], check=True)
+    log = "/tmp/tests.log"
+    rc = _run(["Rscript", "tests/testthat.R"], log)
+    return {"rc": rc, "log_tail": _tail(log, 80)}
+
+
 @app.local_entrypoint()
 def main(step: str = "formal"):
-    fn = {"formal": formal, "informal": informal}[step]
+    fn = {"formal": formal, "informal": informal, "tests": tests}[step]
     res = fn.remote()
     print(f"exit code: {res['rc']}")
     for k, v in res.get("files", {}).items():

@@ -123,14 +123,21 @@ desktop_ui <- function(kwiz_theme) {
         @media (max-width: 1599.98px) {
           .navbar .navbar-brand { font-size: 1rem; }
           .navbar .nav-link { padding-left: 0.45rem !important; padding-right: 0.45rem !important; }
-          /* the Informal Sector menu needs room: menu icons go below 1600px */
-          .navbar .nav-link > i, .navbar .nav-link > svg { display: none; }
         }
-        @media (min-width: 992px) and (max-width: 1399.98px) {
+        /* Room for the Informal Sector menu on one row: the menu icons go first,
+           then the long brand name gives way to 'WBES' */
+        @media (min-width: 992px) and (max-width: 1919.98px) {
+          .navbar .navbar-nav > li > a > i.fa-fw { display: none; }
+        }
+        @media (min-width: 992px) and (max-width: 1499.98px) {
           .navbar .brand-full { display: none; }
           .navbar .brand-short { display: inline; }
         }
-        @media (min-width: 1700px) {
+        @media (min-width: 992px) and (max-width: 1199.98px) {
+          .navbar .navbar-nav > li > a { padding-left: 0.3rem !important; padding-right: 0.3rem !important;
+                                          font-size: 0.85rem; }
+        }
+        @media (min-width: 1920px) {
           .navbar .kct-name-full { display: inline; }
           .navbar .kct-name-short { display: none; }
         }
