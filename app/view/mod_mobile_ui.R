@@ -375,6 +375,12 @@ ui <- function(id) {
               title = "Crime & Security",
               icon = f7Icon("shield"),
               uiOutput(ns("domain_crime_mobile"))
+            ),
+
+            f7AccordionItem(
+              title = "Informal Sector",
+              icon = f7Icon("bag"),
+              uiOutput(ns("domain_informal_mobile"))
             )
           )
         ),
@@ -1409,6 +1415,44 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
           "Taller bars mean more frequent outages."
         ))
       )
+    })
+
+    # Informal sector: coverage, and bank accounts survey by survey (each survey's
+    # cities together; never a country, never mixed with the formal surveys)
+    output$domain_informal_mobile <- renderUI({
+      req(wbes_data())
+      srv <- wbes_data()$informal_surveys
+      if (is.null(srv)) return(tags$p("Informal sector data not loaded."))
+      tags$div(
+        tags$p(sprintf("%d surveys of unregistered businesses in %d cities of %d economies, %d to %d.",
+                       nrow(srv), sum(srv$cities), length(unique(srv$iso3)), min(srv$year), max(srv$year)),
+               class = "text-color-gray"),
+        plotlyOutput(ns("informal_chart_mobile"), height = "420px"),
+        create_chart_caption("informal_chart_mobile", description = paste(
+          "Each bar is one informal survey's cities together: the share of informal businesses with a",
+          "bank account for the business, with its 95% interval. The desktop view has the full pages."
+        ))
+      )
+    })
+
+    output$informal_chart_mobile <- renderPlotly({
+      req(wbes_data())
+      e <- wbes_data()$informal_estimates
+      srv <- wbes_data()$informal_surveys
+      if (is.null(e) || is.null(srv)) return(NULL)
+      e <- e[e$indicator == "bank_account" & e$city == "All surveyed cities" & e$group_type == "all" &
+               !is.na(e$est), , drop = FALSE]
+      e$name <- paste(srv$economy, srv$year)[match(e$survey, srv$survey)]
+      e <- e[order(e$est), ]
+      e$name <- factor(e$name, levels = e$name)
+      plot_ly(e, y = ~name, x = ~est, type = "bar", orientation = "h", marker = list(color = "#E07A5F"),
+              error_x = list(type = "data", symmetric = FALSE, array = e$ci_hi - e$est,
+                             arrayminus = e$est - e$ci_lo, color = "#555555"),
+              hovertemplate = "%{y}: %{x:.1f}%<extra></extra>") |>
+        layout(xaxis = list(title = "% with a bank account", ticksuffix = "%"),
+               yaxis = list(title = "", tickfont = list(size = 9)), margin = list(l = 10),
+               paper_bgcolor = "rgba(0,0,0,0)") |>
+        config(displayModeBar = FALSE)
     })
 
     output$infra_chart_mobile <- renderPlotly({

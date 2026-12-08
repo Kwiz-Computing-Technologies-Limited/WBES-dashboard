@@ -122,6 +122,7 @@ def informal() -> dict:
     env_src = str(pathlib.Path(MNT) / INFORMAL_DTA)
     os.environ["WBES_INFORMAL_DTA"] = env_src
     os.environ["WBES_INFORMAL_OUT"] = str(out)
+    os.environ["WBES_FORMAL_DTA"] = str(pathlib.Path(MNT) / FORMAL_DTA)   # for the side-by-side table
     os.environ["WBES_CHECK_SURVEY"] = "1"   # check the standard errors against the survey package
     rc = _run(["Rscript", "scripts/build_informal.R"], log)
     res = {"rc": rc, "log_tail": _tail(log)}
@@ -144,7 +145,14 @@ def tests() -> dict:
         subprocess.run(["cp", str(src), str(proc / "processed.parquet")], check=True)
     log = "/tmp/tests.log"
     rc = _run(["Rscript", "tests/testthat.R"], log)
-    return {"rc": rc, "log_tail": _tail(log, 80)}
+    # every failure block (testthat starts each with a "──" or "Failure"/"Error" line), then the tail
+    with open(log, errors="replace") as f:
+        lines = [ln for ln in f.readlines() if not ln.startswith(("INFO [", "WARN ["))]
+    blocks = []
+    for i, ln in enumerate(lines):
+        if ln.startswith(("── Failure", "── Error", "FAILURE:", "ERROR:", "Failure (", "Error (")):
+            blocks.append("".join(lines[i:i + 12]))
+    return {"rc": rc, "log_tail": "\n".join(blocks) + "".join(lines[-15:])}
 
 
 @app.local_entrypoint()

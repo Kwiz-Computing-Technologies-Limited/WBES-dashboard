@@ -37,6 +37,9 @@ box::use(
   app/view/mod_informal_overview,
   app/view/mod_informal_city,
   app/view/mod_informal_finance,
+  app/view/mod_informal_benchmarks,
+  app/view/mod_informal_why,
+  app/view/mod_formal_informal,
   app/view/mod_data_quality,
   app/view/mod_about,
   app/view/mod_mobile_ui,
@@ -434,6 +437,24 @@ desktop_ui <- function(kwiz_theme) {
         value = "informal_finance",
         icon = icon("wallet"),
         mod_informal_finance$ui("informal_finance")
+      ),
+      nav_panel(
+        title = "Benchmarks",
+        value = "informal_benchmarks",
+        icon = icon("chart-bar"),
+        mod_informal_benchmarks$ui("informal_benchmarks")
+      ),
+      nav_panel(
+        title = "Why Stay Informal",
+        value = "informal_why",
+        icon = icon("question-circle"),
+        mod_informal_why$ui("informal_why")
+      ),
+      nav_panel(
+        title = "Formal and Informal, Side by Side",
+        value = "formal_informal",
+        icon = icon("columns"),
+        mod_formal_informal$ui("formal_informal")
       )
     ),
     nav_panel(
@@ -1055,6 +1076,9 @@ ui <- function(request) {
   mod_informal_overview$server("informal_overview", wbes_data, global_filters)
   mod_informal_city$server("informal_city", wbes_data, global_filters)
   mod_informal_finance$server("informal_finance", wbes_data, global_filters)
+  mod_informal_benchmarks$server("informal_benchmarks", wbes_data, global_filters)
+  mod_informal_why$server("informal_why", wbes_data, global_filters)
+  mod_formal_informal$server("formal_informal", wbes_data, global_filters)
 
   # Other modules
   mod_custom_analysis$server("custom_analysis", wbes_data, global_filters)

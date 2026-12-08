@@ -12,6 +12,8 @@
 #   informal_surveys.parquet    one row per survey: economy, year, cities, interviews,
 #                               weight used, estimated number of informal businesses
 #   informal_cities.parquet     one row per survey and city, with map coordinates
+#   informal_pairs.parquet      formal and informal side by side: matched questions,
+#                               same city where possible, surveys at most 2 years apart
 #   informal_estimates.parquet  every indicator by survey and city (and all surveyed
 #                               cities), overall and by activity, owner's gender and
 #                               size band: estimate, standard error, 95% interval,
@@ -28,9 +30,11 @@ suppressPackageStartupMessages({
 options(box.path = getwd())
 box::use(
   app/logic/informal_data[informal_frame, informal_design, informal_estimates, size_band,
-                          survey_label, survey_year, design_estimate, ALL_CITIES],
+                          survey_label, survey_year, design_estimate, ALL_CITIES,
+                          informal_status],
   app/logic/informal_places[INFORMAL_CITY_COORDS, city_label],
-  app/logic/wbes_data[dta_encoding, fix_mojibake]
+  app/logic/wbes_data[dta_encoding, fix_mojibake],
+  app/logic/formal_informal[formal_matched_values, build_pairs, CITY_TO_FORMAL_REGION]
 )
 
 src <- Sys.getenv("WBES_INFORMAL_DTA")
@@ -112,6 +116,26 @@ if (identical(Sys.getenv("WBES_CHECK_SURVEY"), "1")) {
     cat(sprintf("check %s %s: est %.4f vs %.4f, se %.4f vs %.4f\n", s1, v, ours$est, coef(m),
                 ours$se, survey::SE(m)))
   }
+}
+
+
+# --- Formal and informal side by side (app/logic/formal_informal.R) ----------
+# Matched questions only, the same city where the formal survey is stratified
+# by it, surveys at most two years apart; aggregates only.
+fdta <- Sys.getenv("WBES_FORMAL_DTA")
+if (nzchar(fdta) && file.exists(fdta)) {
+  cols <- c("wbcode", "year", "wt", "strata", "a2x", "size", "idstd",
+            "fin15", "gend1", "fin20", "fin26", "fin22", "perf4", "fin18")
+  f <- read_dta(fdta, encoding = dta_encoding(fdta), col_select = dplyr::all_of(cols))
+  f <- as.data.frame(lapply(f, function(x) fix_mojibake(if (inherits(x, "haven_labelled")) zap_labels(x) else x)))
+  f <- formal_matched_values(f)
+  pairs <- build_pairs(est[est$group_type == "all", , drop = FALSE], surveys, f,
+                       design_estimate, informal_status)
+  write_parquet(pairs, file.path(out_dir, "informal_pairs.parquet"), compression = "zstd")
+  cat(sprintf("side-by-side rows: %d (shown %d; too far apart %d)\n", nrow(pairs), sum(pairs$shown),
+              sum(abs(pairs$years_apart) > 2)))
+  missing_regions <- setdiff(CITY_TO_FORMAL_REGION$formal_region, unique(as.character(f$a2x)))
+  if (length(missing_regions)) cat("formal regions not found:", paste(missing_regions, collapse = ", "), "\n")
 }
 
 write_parquet(surveys, file.path(out_dir, "informal_surveys.parquet"), compression = "zstd")

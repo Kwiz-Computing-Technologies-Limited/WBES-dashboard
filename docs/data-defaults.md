@@ -39,3 +39,17 @@ Jean approved the plan in `docs/informal-sector-review.md` on 8 December 2026: "
 | Sidebar filters | Region and Income Group apply to the informal pages; Sector, Firm Size and Survey Year belong to the formal surveys. |
 | Headline tiles | The Overview's "typical survey" tiles are the median of the surveys' own figures (each survey's cities together), with the number of surveys that asked. |
 | Tests next to the data | `modal run deploy/modal/wbes_build.py --step tests` runs the full suite on Modal with the private firm table from the Volume, so a laptop short of memory need not. The PR gate still runs the suite on its own side before a hand-over. |
+
+## Phase 3: the remaining views and the side-by-side comparison
+
+| Default | Detail |
+|---|---|
+| Matched questions only | Formal and informal figures meet only on the "Formal and Informal, Side by Side" page, for seven questions whose wording is the same or close: bank account (fin15), woman among the owners (gend1), did not apply because no loan was needed (fin20), put off by procedures, rates or guarantees (fin26), supplier or customer credit (fin22), bought equipment (perf4), sells on credit (fin18 above 0). Each carries a note on how its wording differs. |
+| Same city where possible | Where the formal survey is stratified by the surveyed city (23 cities, such as Kabul, Dhaka, Phnom Penh, Kinshasa, Lima, Dar es Salaam, Lusaka and Harare), the informal city is compared with registered firms in that city or its metropolitan region. Otherwise a survey's cities together are compared with the formal national figure, marked "national", with small firms (5 to 19 workers) as a third bar. |
+| At most two years apart | The formal survey of the same economy closest in time is used. Further than two years apart, the page says "too far apart" and shows nothing (Somalia 2019, Sudan 2022 and Yemen 2026). |
+| Never combined | The two populations are never added, averaged or ranked together; the comparison table (`informal_pairs`) has no combined column. Formal figures there need 30 firms, as everywhere. |
+| Registered firms on informality | The same page shows, from the formal surveys only, the share of registered firms competing with informal firms, calling them a major constraint, and calling them the biggest obstacle, for the economy and its region (each economy once). |
+| Benchmarks | Cities are compared with cities, or surveys (each its cities together) with surveys, always labelled with the survey year. |
+| Why stay informal | Reasons for not registering and expected benefits of registering (asked in about half the surveys), prices against registered businesses, and bribes to stay in business. Owners could give several reasons, so rows do not add to 100%. |
+| Data Quality and About | The Data Quality page lists the known issues in the World Bank's informal file and each city's effective sample; About describes the informal source. |
+| Mobile view | The Domains tab has an Informal Sector panel: coverage, and bank accounts survey by survey with intervals. |
