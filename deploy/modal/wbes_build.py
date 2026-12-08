@@ -157,3 +157,5 @@ def main(step: str = "formal"):
     if "processed_bytes" in res:
         print(f"  processed.parquet (stays on the Volume) {res['processed_bytes']:,d} bytes")
     print(res["log_tail"])
+    if res["rc"] != 0:
+        raise SystemExit(res["rc"])   # a failed build or test run fails the command too
