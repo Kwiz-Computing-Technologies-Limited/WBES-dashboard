@@ -3,7 +3,7 @@
 # =============================================================================
 # OFFLINE DATA BUILD — run once per data refresh, NOT at app startup.
 #
-# Reads the raw 674 MB WBES Stata microdata, runs the full ETL ONCE
+# Reads the raw WBES Stata file (763 MB, the 11 Nov 2026 release), runs the full ETL ONCE
 # (process -> World Bank income enrichment -> 6 aggregates -> WB macro prefetch)
 # and writes SMALL precomputed artifacts to data/processed/ that the app loads
 # directly at app scope (no .dta read, no live API on the startup path).
@@ -31,6 +31,7 @@ options(box.path = getwd())
 
 box::use(
   app/logic/wbes_data[load_wbes_data],
+  app/logic/indicator_methods[INDICATOR_METHODS],
   app/logic/shared_filters[remove_na_columns],
   app/logic/wb_integration[prefetch_wb_data_for_countries],
   arrow[write_parquet],
@@ -104,29 +105,18 @@ write_pq(data$country_coordinates,  "country_coordinates")
 # 4b. Firm-level processed — keep ONLY the dimension + derived metric columns the
 #     6 consuming modules use. Drops the 295 raw Stata columns (which are
 #     haven_labelled and unused downstream), so the file is small + plain-typed.
-#     Metric list mirrors metric_cols in app/logic/wbes_data.R.
+#     The metric list is the method table in app/logic/indicator_methods.R.
 dimension_cols <- c(
   "country", "country_code", "year", "region", "income",
   "sector", "firm_size", "sample_weight", "female_ownership"
 )
-metric_cols <- c(
-  "power_outages_per_month", "avg_outage_duration_hrs", "firms_with_generator_pct",
-  "firms_with_credit_line_pct", "firms_with_bank_account_pct", "loan_rejection_rate_pct",
-  "collateral_required_pct", "bribery_incidence_pct", "corruption_obstacle_pct",
-  "capacity_utilization_pct", "export_share_pct", "export_firms_pct",
-  "female_ownership_pct", "female_workers_pct", "crime_obstacle_pct", "security_costs_pct",
-  "workforce_obstacle_pct", "annual_sales_growth_pct",
-  "electricity_obstacle", "water_obstacle", "transport_obstacle", "generator_share_pct",
-  "water_insufficiency_pct", "water_shortages_per_month", "water_shortage_duration_hrs",
-  "days_to_water_connection", "transport_perception_index", "transport_biggest_obstacle",
-  "internet_disruptions_pct", "days_to_internet_connection", "website_pct",
-  "crime_losses_pct", "finance_obstacle_pct", "working_capital_other_pct",
-  "supplier_credit_wc_pct", "mgmt_time_regulations_pct"
-)
+metric_cols <- INDICATOR_METHODS$column   # app/logic/indicator_methods.R
 if (!is.null(data$processed)) {
   pcols <- names(data$processed)
   ic_cols <- pcols[grepl("^IC[.]FRM", pcols)]
-  keep <- intersect(unique(c(dimension_cols, metric_cols, ic_cols)), pcols)
+  # Per-indicator weights for the 2023 follow-up surveys (wbes_data.R)
+  w_cols <- intersect(paste0(metric_cols, "__w"), pcols)
+  keep <- intersect(unique(c(dimension_cols, metric_cols, ic_cols, w_cols)), pcols)
   processed_lean <- data$processed[, keep, drop = FALSE]
   # Coerce any lingering haven_labelled to plain numeric so Parquet is portable.
   processed_lean[] <- lapply(processed_lean, function(col) {

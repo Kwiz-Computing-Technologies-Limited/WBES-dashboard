@@ -15,7 +15,8 @@ box::use(
   app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
-  app/logic/survey_charts[electricity_source_pie, infra_problems_chart, infra_region_heatmap]
+  app/logic/survey_charts[electricity_source_pie, infra_problems_chart, infra_region_heatmap,
+                          outage_losses_chart]
 )
 
 # Helper function to create chart container with download button and caption
@@ -75,9 +76,11 @@ ui <- function(id) {
                   "Map Indicator",
                   choices = c(
                     "Power Outages/Month" = "power_outages_per_month",
-                    "Outage Duration (hrs)" = "avg_outage_duration_hrs",
+                    "Outage Duration (median hrs)" = "outage_duration_hrs",
                     "Generator Usage (%)" = "firms_with_generator_pct",
-                    "Water Issues (%)" = "water_insufficiency_pct"
+                    "Water Shortages, All Firms (%, surveys from 2023)" = "water_insufficiency_pct",
+                    "Water Shortages, Manufacturers (%, older surveys)" = "water_insufficiency_mfg_pct",
+                    "Losses from Outages (% of sales, firms with outages)" = "outage_losses_affected_pct"
                   )
                 )
               )
@@ -85,9 +88,9 @@ ui <- function(id) {
             map_with_caption(
               ns, "infra_map", height = "400px", title = "Infrastructure Indicators by Country",
               description = paste(
-                "Each circle is a country in view, sized by the indicator picked above: outages",
-                "per month, outage hours, or the % of firms with a generator or with water",
-                "shortages. Bigger, darker circles mean higher values."
+                "Each circle is a country in view, sized by the indicator picked above; bigger,",
+                "darker circles mean higher values. Water shortages cover all firms in surveys from",
+                "2023 and manufacturers in older ones, shown as separate indicators."
               )
             )
           )
@@ -107,9 +110,10 @@ ui <- function(id) {
                 selectInput(ns("infra_indicator"), "Indicator",
                   choices = c(
                     "Power Outages" = "power_outages_per_month",
-                    "Outage Duration" = "avg_outage_duration_hrs",
+                    "Outage Duration" = "outage_duration_hrs",
                     "Generator Usage" = "firms_with_generator_pct",
-                    "Water Issues" = "water_insufficiency_pct"
+                    "Water Shortages, All Firms (surveys from 2023)" = "water_insufficiency_pct",
+                    "Water Shortages, Manufacturers (older surveys)" = "water_insufficiency_mfg_pct"
                   )
                 )
               )
@@ -190,6 +194,27 @@ ui <- function(id) {
     )
   ),
 
+    # Losses from power outages (in4, in4_c)
+    fluidRow(
+      class = "mb-4",
+      column(12,
+      card(
+        card_header(icon("bolt"), "Losses from Power Outages"),
+        card_body(
+          chart_with_download(
+            ns, "outage_losses", height = "420px", title = "Sales Lost to Power Outages",
+            description = paste(
+              "Each bar is one of the 15 countries in view where firms that had power outages lost",
+              "the largest share of their annual sales to them (average over those firms). The",
+              "hover adds the median for all firms, which the World Bank publishes and which is",
+              "0 wherever most firms had no outage."
+            )
+          )
+        )
+      )
+    )
+  ),
+
     # Regional Heatmap
     fluidRow(
       column(12,
@@ -241,9 +266,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
       # Determine color palette based on indicator
       palette_info <- switch(indicator,
         "power_outages_per_month" = list(palette = "YlOrRd", label = "Power Outages/Month"),
-        "avg_outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (hrs)"),
+        "outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (median hrs)"),
         "firms_with_generator_pct" = list(palette = "Oranges", label = "Generator Usage (%)"),
-        "water_insufficiency_pct" = list(palette = "Blues", label = "Water Issues (%)"),
+        "water_insufficiency_pct" = list(palette = "Blues", label = "Water Shortages, All Firms (%)"),
+        "water_insufficiency_mfg_pct" = list(palette = "Blues", label = "Water Shortages, Manufacturers (%)"),
+        "outage_losses_affected_pct" = list(palette = "Reds", label = "Sales Lost to Outages (%)"),
         list(palette = "YlOrRd", label = indicator)
       )
 
@@ -268,10 +295,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
     
     output$kpi_duration <- renderUI({
       req(filtered_data())
-      avg <- round(mean(filtered_data()$avg_outage_duration_hrs, na.rm = TRUE), 1)
+      avg <- round(mean(filtered_data()$outage_duration_hrs, na.rm = TRUE), 1)
       tags$div(class = "kpi-box kpi-box-coral",
         tags$div(class = "kpi-value", paste0(avg, "h")),
-        tags$div(class = "kpi-label", "Avg Duration")
+        tags$div(class = "kpi-label", "Outage Duration (median)")
       )
     })
     
@@ -295,6 +322,12 @@ server <- function(id, wbes_data, global_filters = NULL) {
       )
     })
     
+    # Sales lost to outages: average among firms with outages, median for all firms
+    output$outage_losses <- renderPlotly({
+      req(filtered_data())
+      outage_losses_chart(filtered_data())
+    })
+
     # Bar chart
     output$infra_bar_chart <- renderPlotly({
       req(filtered_data())
@@ -350,9 +383,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
       # Get indicator label for chart title
       ind_label <- switch(indicator,
         "power_outages_per_month" = "Power Outages per Month",
-        "avg_outage_duration_hrs" = "Average Outage Duration (hours)",
+        "outage_duration_hrs" = "Median Outage Duration (hours)",
         "firms_with_generator_pct" = "Firms with Generator (%)",
-        "water_insufficiency_pct" = "Water Insufficiency (%)",
+        "water_insufficiency_pct" = "Firms with Water Shortages (%, surveys from 2023)",
+        "water_insufficiency_mfg_pct" = "Manufacturers with Water Shortages (%, older surveys)",
         gsub("_", " ", tools::toTitleCase(indicator))
       )
 

@@ -192,7 +192,7 @@ filter(!is.na(power_outages_per_month)) |>
 
   # Step 2: Winsorize extreme values
   mutate(
-    avg_outage_duration_hrs = pmin(avg_outage_duration_hrs, 48)
+    outage_duration_hrs = pmin(outage_duration_hrs, 48)
   ) |>
 
   # Step 3: Flag low-sample countries
@@ -985,7 +985,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # Variable dictionary
     output$variable_dictionary <- renderDT({
       dictionary <- data.frame(
-        Variable = c("power_outages_per_month", "avg_outage_duration_hrs",
+        Variable = c("power_outages_per_month", "outage_duration_hrs",
                      "firms_with_generator_pct", "firms_with_credit_line_pct",
                      "collateral_required_pct", "bribery_incidence_pct",
                      "capacity_utilization_pct", "female_ownership_pct"),
@@ -1075,7 +1075,7 @@ filter_infrastructure <- function(data) {
   data |>
     filter(!is.na(power_outages_per_month)) |>
     mutate(
-      avg_outage_duration_hrs = pmin(avg_outage_duration_hrs, 48),
+      outage_duration_hrs = pmin(outage_duration_hrs, 48),
       low_sample_flag = sample_size < 200
     )
 }
@@ -1141,9 +1141,9 @@ standardize_for_comparison <- function(data) {
       },
       content = function(file) {
         dictionary <- data.frame(
-          Variable = c("power_outages_per_month", "avg_outage_duration_hrs",
+          Variable = c("power_outages_per_month", "outage_duration_hrs",
                        "firms_with_generator_pct", "firms_with_credit_line_pct"),
-          Description = c("Average power outages per month", "Average outage duration",
+          Description = c("Average power outages per month", "Median outage duration",
                           "Firms with generator", "Firms with credit line"),
           WBES_Code = c("c6", "c7", "c8", "k8"),
           Unit = c("Count", "Hours", "Percent", "Percent")

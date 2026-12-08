@@ -20,15 +20,33 @@ was switched off on the Google Cloud project. The public address
 of the Modal URL `https://jean4hit--wbes-dashboard-serve.us-east.modal.run`.
 
 ```bash
-# from the repository root, with data/processed/processed.parquet present locally
+# from the repository root; no data files are needed on the deploying machine
 modal deploy deploy/modal/wbes_modal.py
 ```
 
 - The image is built from this repository's `Dockerfile` with the
   `.gcloudignore` upload rules, so Modal and Cloud Run ship the same files.
-  The git-ignored firm-level `processed.parquet` is baked into the private
-  image when it is on the deploying machine (full mode); set
+- **Firm-level data (from the November 2026 release):** the private
+  `processed.parquet` lives only in the private Modal Volume `wbes-data`, at
+  `build/formal/processed.parquet`. The deployed app mounts the Volume and reads
+  it there (`WBES_PROCESSED_FILE`); a copy on the deploying machine is ignored,
+  so an older file can never be baked in by mistake. Set
   `WBES_DATA_MODE=aggregated` in the shell to deploy the public aggregated mode.
+
+### Rebuilding the data (on Modal, next to the raw files)
+
+The raw World Bank files are only in the Volume (`raw/x/...`). The build runs
+the repository's own ETL there, in the dashboard's image:
+
+```bash
+modal run deploy/modal/wbes_build.py --step formal     # scripts/build_data.R, about 5 minutes
+# copy the small aggregate tables back for committing (processed.parquet stays on the Volume)
+modal volume get wbes-data build/formal/public/ data/processed/ --force
+```
+
+The PR gate's tests also need the firm table; fetch it to a scratch folder
+(about 12 MB), never into the repository:
+`modal volume get wbes-data build/formal/processed.parquet <scratch>/processed.parquet`.
 - **Cost:** one container (1 CPU, 2 GiB) at most, scaling to zero five minutes
   after the last visitor (`WBES_MODAL_SCALEDOWN`, seconds). About USD 0.06 per
   hour while someone is using it, nothing while idle. The spend counts against
@@ -39,10 +57,10 @@ modal deploy deploy/modal/wbes_modal.py
 - One container keeps every Shiny session on the same R process; do not raise
   `max_containers` without adding session affinity.
 
-## How data is delivered
+## How data is delivered (Cloud Run, kept for reference)
 
-The container has the aggregate artifacts **and** `processed.parquet` baked in
-(`data/processed/`), so the app reads them locally — fast, no startup download.
+On Cloud Run the container had the aggregate artifacts **and** `processed.parquet` baked in
+(`data/processed/`), so the app read them locally, with no startup download.
 `WBES_PROCESSED_URL=gs://fit-asset-476910-t5-wbes-data/processed.parquet` is set
 as a **fallback**: if the local file is ever missing, the app downloads it from
 that private bucket using the Cloud Run service account

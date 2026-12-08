@@ -70,7 +70,7 @@ ui <- function(id) {
                   "Map Indicator",
                   choices = c(
                     "Power Outages" = "power_outages_per_month",
-                    "Outage Duration" = "avg_outage_duration_hrs",
+                    "Outage Duration" = "outage_duration_hrs",
                     "Credit Access" = "firms_with_credit_line_pct",
                     "Bribery Incidence" = "bribery_incidence_pct",
                     "Capacity Utilization" = "capacity_utilization_pct",
@@ -413,7 +413,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
       # Get readable label from indicator code
       indicator_label <- switch(input$map_indicator,
         "power_outages_per_month" = "Power Outages/Month",
-        "avg_outage_duration_hrs" = "Outage Duration (hrs)",
+        "outage_duration_hrs" = "Outage Duration (median hrs)",
         "firms_with_credit_line_pct" = "Credit Access (%)",
         "bribery_incidence_pct" = "Bribery Incidence (%)",
         "capacity_utilization_pct" = "Capacity Utilization (%)",
@@ -650,7 +650,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       metrics <- list(
         list("Power Outages/Month", get_metric("power_outages_per_month"), "bolt"),
-        list("Outage Duration (hrs)", get_metric("avg_outage_duration_hrs"), "clock"),
+        list("Outage Duration (median hrs)", get_metric("outage_duration_hrs"), "clock"),
         list("Credit Access (%)", get_metric("firms_with_credit_line_pct"), "credit-card"),
         list("Bribery Incidence (%)", get_metric("bribery_incidence_pct"), "hand-holding-usd"),
         list("Capacity Utilization (%)", get_metric("capacity_utilization_pct"), "industry"),
@@ -671,7 +671,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     # Infrastructure Charts
     # MIRRORS Infrastructure domain module - aggregated by firm size
-    # Primary metrics: power_outages_per_month, avg_outage_duration_hrs,
+    # Primary metrics: power_outages_per_month, outage_duration_hrs,
     #                  firms_with_generator_pct, water_insufficiency_pct
     output$infra_chart1 <- renderPlotly({
       req(size_data())
@@ -694,11 +694,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
         }
       }
 
-      if ("avg_outage_duration_hrs" %in% names(d)) {
-        val <- mean(as.numeric(d$avg_outage_duration_hrs), na.rm = TRUE)
+      if ("outage_duration_hrs" %in% names(d)) {
+        val <- mean(as.numeric(d$outage_duration_hrs), na.rm = TRUE)
         if (!is.na(val)) {
           metrics <- rbind(metrics, data.frame(
-            category = "Outage Duration (hrs)",
+            category = "Outage Duration (median hrs)",
             value = val
           ))
         }
@@ -746,7 +746,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
           layout(
             annotations = list(
               text = paste0("No infrastructure data available for this firm size<br>",
-                           "Expected: power_outages_per_month, avg_outage_duration_hrs,<br>",
+                           "Expected: power_outages_per_month, outage_duration_hrs,<br>",
                            "firms_with_generator_pct, water_insufficiency_pct"),
               xref = "paper", yref = "paper",
               x = 0.5, y = 0.5, showarrow = FALSE,
@@ -960,8 +960,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
       }
 
       constraints <- list()
-      if ("water_obstacle" %in% names(d)) {
-        vals <- safe_numeric(d$water_obstacle)
+      if ("water_insufficiency_pct" %in% names(d)) {
+        vals <- safe_numeric(d$water_insufficiency_pct)
         val <- mean(vals[!is.na(vals)], na.rm = TRUE)
         if (!is.na(val)) constraints$`Water` <- val
       }
@@ -1357,12 +1357,12 @@ server <- function(id, wbes_data, global_filters = NULL) {
       d <- size_data()
 
       # Infrastructure variables
-      infra_vars <- c("power_outages_per_month", "avg_outage_duration_hrs",
+      infra_vars <- c("power_outages_per_month", "outage_duration_hrs",
                       "firms_with_generator_pct", "water_insufficiency_pct",
                       "transport_obstacle_pct", "electricity_obstacle_pct")
       var_labels <- c(
         "power_outages_per_month" = "Outages/Month",
-        "avg_outage_duration_hrs" = "Duration (hrs)",
+        "outage_duration_hrs" = "Duration (hrs)",
         "firms_with_generator_pct" = "Generator (%)",
         "water_insufficiency_pct" = "Water Issues (%)",
         "transport_obstacle_pct" = "Transport Obstacle",

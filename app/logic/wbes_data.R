@@ -16,6 +16,7 @@ box::use(
   countrycode[countrycode],
   app/logic/column_labels[extract_column_labels, create_wbes_label_mapping],
   app/logic/firm_aggregates[build_country_tables],
+  app/logic/indicator_methods[INDICATOR_METHODS],
   app/logic/wb_integration[get_or_fetch_wb_data, get_wb_income_classifications, enrich_wbes_with_income],
   app/logic/parquet_cache[is_parquet_cache_fresh, load_wbes_parquet, save_wbes_parquet, to_df,
                           lazy_filter, lazy_select, lazy_summarise, is_lazy_arrow, force_collect]
@@ -244,10 +245,12 @@ load_microdata <- function(dta_files) {
   data_list <- lapply(dta_files, function(f) {
     tryCatch({
       file_size_mb <- file.size(f) / 1024^2
-      log_info(sprintf("Reading: %s (%.1f MB) [encoding=latin1]", basename(f), file_size_mb))
+      log_info(sprintf("Reading: %s (%.1f MB) [encoding=%s]", basename(f), file_size_mb,
+                       if (is.null(dta_encoding(f))) "UTF-8" else "latin1"))
 
       # Read with progress for large files
-      data <- read_dta(f, encoding = "latin1")
+      data <- read_dta(f, encoding = dta_encoding(f))
+      data[] <- lapply(data, fix_mojibake)
 
       log_info(sprintf("Loaded %s with %d observations and %d variables",
                       basename(f), nrow(data), ncol(data)))
@@ -317,26 +320,8 @@ load_microdata <- function(dta_files) {
 
   # CREATE COUNTRY-LEVEL AGGREGATES for maps and charts
   metric_cols <- c(
-    "power_outages_per_month", "avg_outage_duration_hrs", "firms_with_generator_pct",
-    "firms_with_credit_line_pct", "firms_with_bank_account_pct", "loan_rejection_rate_pct",
-    "collateral_required_pct", "bribery_incidence_pct", "corruption_obstacle_pct",
-    "capacity_utilization_pct", "export_share_pct", "export_firms_pct",
-    "female_ownership_pct", "female_workers_pct", "crime_obstacle_pct", "security_costs_pct",
-    "workforce_obstacle_pct", "annual_sales_growth_pct",
-    # Infrastructure obstacle columns for Country Profile detailed charts
-    "electricity_obstacle", "water_obstacle", "transport_obstacle", "generator_share_pct",
-    # Water-related columns
-    "water_insufficiency_pct", "water_shortages_per_month", "water_shortage_duration_hrs", "days_to_water_connection",
-    # Transport-related columns
-    "transport_perception_index", "transport_biggest_obstacle",
-    # Digital connectivity columns
-    "internet_disruptions_pct", "days_to_internet_connection", "website_pct",
-    # Crime losses column
-    "crime_losses_pct",
-    # Financial access columns (fin16, fin9, fin22; see process_microdata)
-    "finance_obstacle_pct", "working_capital_other_pct", "supplier_credit_wc_pct",
-    "mgmt_time_regulations_pct",
-    # Add IC.FRM.* aliases (only those that exist)
+    INDICATOR_METHODS$column,
+    # IC.FRM.* aliases (only those that exist)
     "IC.FRM.CORR.ZS", "IC.FRM.BRIB.ZS", "IC.FRM.CAPU.ZS", "IC.FRM.OUTG.ZS",
     "IC.FRM.FINA.ZS", "IC.FRM.BANK.ZS", "IC.FRM.CRED.ZS", "IC.FRM.FEMO.ZS",
     "IC.FRM.FEMW.ZS", "IC.FRM.EXPRT.ZS", "IC.FRM.ELEC.ZS", "IC.FRM.INFRA.ZS",
@@ -440,6 +425,90 @@ load_microdata <- function(dta_files) {
   return(result)
 }
 
+# The 2023 follow-up surveys. In six economies some newer questions were asked in
+# a follow-up round, not in the main interview, and the Indicators Database gives
+# those firms their own weight (wt_*_followups; the suffix names the group of
+# economies that asked the question in a follow-up). A firm answering such a
+# question is weighted with that follow-up weight; everywhere else the survey's
+# own weight applies. Checked against the 11 Nov 2026 release: in each of these
+# surveys every firm that answered the question has the follow-up weight.
+#' @export
+FOLLOWUP_SURVEYS <- c("BGD_2022", "IDN_2023", "IRQ_2022", "MDG_2022", "PER_2023", "TLS_2021")
+#' @export
+FOLLOWUP_WEIGHT <- c(
+  water_insufficiency_pct = "wt_5b_followups",     # in18: BGD IRQ MDG PER TLS
+  water_shortages_per_month = "wt_5b_followups",   # in19
+  water_shortage_duration_hrs = "wt_5b_followups", # in20
+  internet_disruptions_pct = "wt_4a_followups",    # in21: BGD IRQ MDG TLS
+  days_to_internet_connection = "wt_5c_followups", # in22: BGD IRQ MDG IDN TLS
+  days_to_loan_decision = "wt_5a_followups"        # fin27: BGD IRQ MDG PER IDN
+)
+
+#' Per-question weights for the follow-up surveys
+#'
+#' Adds `<col>__w` for each FOLLOWUP_WEIGHT column: the follow-up weight for a
+#' firm of a follow-up survey that has one, the survey weight otherwise.
+#' firm_aggregates$group_means() and public_data$collapse_cells() use it.
+#'
+#' @param processed Processed firm rows, still carrying the wt_*_followups columns
+#' @return processed with the `__w` columns added (unchanged if none apply)
+#' @export
+add_followup_weights <- function(processed) {
+  if (!all(c("country_code", "year", "sample_weight") %in% names(processed))) return(processed)
+  in_followup <- paste(processed$country_code, processed$year, sep = "_") %in% FOLLOWUP_SURVEYS
+  for (col in names(FOLLOWUP_WEIGHT)) {
+    wcol <- FOLLOWUP_WEIGHT[[col]]
+    if (!col %in% names(processed) || !wcol %in% names(processed)) next
+    fw <- suppressWarnings(as.numeric(processed[[wcol]]))
+    processed[[paste0(col, "__w")]] <- ifelse(in_followup & !is.na(fw), fw,
+                                              as.numeric(processed$sample_weight))
+  }
+  processed
+}
+
+#' Repair text that was UTF-8 but was read as latin1
+#'
+#' The World Bank's Indicators Database is an old-format Stata file (format 115,
+#' which declares no encoding) holding UTF-8 text, so read as latin1 the name
+#' of Cote d'Ivoire comes out with two odd characters in place of the o with a
+#' circumflex. A string whose latin1 bytes form valid UTF-8 is such a case and
+#' is decoded again; genuine latin1 text (whose bytes are not valid UTF-8) is
+#' left alone.
+#'
+#' @param x A column
+#' @return The column, with doubly decoded strings repaired
+#' @export
+fix_mojibake <- function(x) {
+  if (!is.character(x)) return(x)
+  bytes <- suppressWarnings(iconv(x, from = "UTF-8", to = "latin1"))
+  non_ascii <- is.na(suppressWarnings(iconv(x, from = "UTF-8", to = "ASCII")))
+  ok <- !is.na(bytes) & !is.na(x) & non_ascii & validUTF8(bytes)
+  if (any(ok)) {
+    fixed <- bytes[ok]
+    Encoding(fixed) <- "UTF-8"
+    x[ok] <- fixed
+  }
+  x
+}
+
+#' The text encoding to read a Stata file with
+#'
+#' Stata 14 and later (format 118 and 119) store text as UTF-8; older files use
+#' the platform's single-byte encoding, latin1 for the World Bank's. Reading a
+#' UTF-8 file as latin1 garbles names such as Cote d'Ivoire and Sao Tome.
+#'
+#' @param path A .dta file
+#' @return NULL (let haven read the UTF-8 the file declares) or "latin1"
+#' @export
+dta_encoding <- function(path) {
+  head <- tryCatch(readBin(path, "raw", 64), error = function(e) raw(0))
+  head <- head[head >= as.raw(32) & head <= as.raw(126)]   # printable ASCII only
+  txt <- rawToChar(head)
+  release <- suppressWarnings(as.integer(sub(".*<release>([0-9]+)</release>.*", "\\1", txt,
+                                             useBytes = TRUE)))
+  if (!is.na(release) && release >= 118) NULL else "latin1"
+}
+
 #' Process raw microdata into analysis-ready format
 #' @param data Raw microdata from WBES
 #' @return Processed data frame
@@ -490,16 +559,24 @@ process_microdata <- function(data) {
 
       # Infrastructure
       power_outages_per_month = coalesce_num(get0("in2", ifnotfound = NULL)),
-      avg_outage_duration_hrs = coalesce_num(get0("in3", ifnotfound = NULL)),
+      outage_duration_hrs = coalesce_num(get0("in3", ifnotfound = NULL)),  # typical outage, hours (published as a median)
+      outage_duration_affected_hrs = coalesce_num(get0("in3_c", ifnotfound = NULL)),  # same, firms with outages only (mean)
+      outage_losses_pct = coalesce_num(get0("in4", ifnotfound = NULL)),  # losses from outages, % of annual sales (median)
+      outage_losses_affected_pct = coalesce_num(get0("in4_c", ifnotfound = NULL)),  # same, firms with outages only (mean)
       firms_with_generator_pct = coalesce_num(get0("in9", ifnotfound = NULL)),
       # Infrastructure obstacles (for detailed breakdown)
       electricity_obstacle = coalesce_num(get0("in12", ifnotfound = NULL)),  # Electricity as major constraint
-      # Water-related columns (in5=days to water connection, in6=water shortages/month, in7=water shortage duration hrs, in17/in18=% firms with water issues)
-      water_obstacle = coalesce_num(get0("in17", ifnotfound = NULL), get0("in18", ifnotfound = NULL)),  # % firms experiencing water insufficiencies
-      water_insufficiency_pct = coalesce_num(get0("in17", ifnotfound = NULL), get0("in18", ifnotfound = NULL)),  # Same as water_obstacle
-      water_shortages_per_month = coalesce_num(get0("in6", ifnotfound = NULL), get0("in19", ifnotfound = NULL)),  # Number of water insufficiencies per month
-      water_shortage_duration_hrs = coalesce_num(get0("in7", ifnotfound = NULL), get0("in20", ifnotfound = NULL)),  # Duration of water shortage in hours
-      days_to_water_connection = coalesce_num(get0("in5", ifnotfound = NULL)),  # Days to obtain water connection
+      # Water. Surveys from 2023 onwards ask every firm (in18, in19, in20); older
+      # surveys asked manufacturers only (in17, in6, in7). The two are kept apart:
+      # one column holding either would describe manufacturers in one survey and
+      # all firms in the next.
+      water_insufficiency_pct = coalesce_num(get0("in18", ifnotfound = NULL)),  # % of firms with insufficient water (all firms)
+      water_shortages_per_month = coalesce_num(get0("in19", ifnotfound = NULL)),  # water insufficiencies in a typical month
+      water_shortage_duration_hrs = coalesce_num(get0("in20", ifnotfound = NULL)),  # hours a typical shortage lasts
+      water_insufficiency_mfg_pct = coalesce_num(get0("in17", ifnotfound = NULL)),  # same, manufacturers, older surveys
+      water_shortages_per_month_mfg = coalesce_num(get0("in6", ifnotfound = NULL)),
+      water_shortage_duration_mfg_hrs = coalesce_num(get0("in7", ifnotfound = NULL)),
+      days_to_water_connection = coalesce_num(get0("in5", ifnotfound = NULL)),  # Days to obtain water connection (median)
       # Transport-related columns (in11=transport as major constraint, in23=transport perceptions index, obst15=biggest obstacle)
       transport_obstacle = coalesce_num(get0("in11", ifnotfound = NULL)),  # % firms identifying transportation as major/very severe constraint
       transport_perception_index = coalesce_num(get0("in23", ifnotfound = NULL)),  # Transport perceptions index (B-READY)
@@ -521,10 +598,26 @@ process_microdata <- function(data) {
       working_capital_other_pct = coalesce_num(get0("fin9", ifnotfound = NULL)),
       # fin22: % of firms using supplier or customer credit for working capital
       supplier_credit_wc_pct = coalesce_num(get0("fin22", ifnotfound = NULL)),
+      # fin20: % of firms that did not apply for a loan because they did not need one
+      no_loan_needed_pct = coalesce_num(get0("fin20", ifnotfound = NULL)),
+      # fin26: % of firms that did not apply because of complex procedures, unfavourable
+      # interest rates or high collateral
+      loan_terms_deterred_pct = coalesce_num(get0("fin26", ifnotfound = NULL)),
+      # fin27: days from a loan application to the decision (surveys from 2023)
+      days_to_loan_decision = coalesce_num(get0("fin27", ifnotfound = NULL)),
 
       # Corruption and governance
       bribery_incidence_pct = coalesce_num(get0("graft3", ifnotfound = NULL)),
       corruption_obstacle_pct = coalesce_num(get0("corr11", ifnotfound = NULL)),
+      bribery_depth_pct = coalesce_num(get0("graft2", ifnotfound = NULL)),  # % of public transactions with a bribe request
+      gift_tax_officials_pct = coalesce_num(get0("corr1", ifnotfound = NULL)),  # gift expected in meetings with tax officials
+      gift_get_things_done_pct = coalesce_num(get0("corr4", ifnotfound = NULL)),  # gifts to public officials "to get things done"
+      gift_electricity_pct = coalesce_num(get0("corr6", ifnotfound = NULL)),  # gift expected for an electrical connection
+      gift_operating_license_pct = coalesce_num(get0("corr10", ifnotfound = NULL)),  # gift expected for an operating licence
+      # How registered firms see informal competition
+      informal_competition_pct = coalesce_num(get0("infor1", ifnotfound = NULL)),  # compete against informal firms
+      informal_practices_obstacle_pct = coalesce_num(get0("infor2", ifnotfound = NULL)),  # informal practices a major constraint
+      informal_biggest_obstacle_pct = coalesce_num(get0("obst12", ifnotfound = NULL)),  # informal practices the biggest obstacle
       # Management time spent (reg1 = Senior management time spent dealing with government regulations)
       mgmt_time_regulations_pct = coalesce_num(get0("reg1", ifnotfound = NULL)),  # Time on regulations (correct column is reg1)
 
@@ -570,6 +663,8 @@ process_microdata <- function(data) {
       IC.FRM.WKFC.ZS = coalesce(workforce_obstacle_pct, NA_real_)        # Workforce quality as obstacle (from wk10)
     ) |>
     mutate(region = ifelse(region == "Aggregates", NA_character_, region))
+
+  processed <- add_followup_weights(processed)
 
   log_info(sprintf("Processed %d records with %d variables", nrow(processed), ncol(processed)))
 
@@ -748,7 +843,12 @@ get_country_coordinates <- function() {
       "Timor-Leste", "Togo", "Trinidad and Tobago", "Tunisia", "Turkey", "Turkmenistan",
       "Uganda", "Ukraine", "United Arab Emirates", "United Kingdom", "United States",
       "Uruguay", "Uzbekistan", "Vanuatu", "Venezuela, RB", "Vietnam", "West Bank and Gaza",
-      "Yemen, Rep.", "Zambia", "Zimbabwe"
+      "Yemen, Rep.", "Zambia", "Zimbabwe",
+      # added with the 11 Nov 2026 release (and names the old table missed)
+      "Antigua and Barbuda", "Bahamas, The", "Bahrain", "Brunei Darussalam", "C\u00f4te d'Ivoire",
+      "Cabo Verde", "Comoros", "Cyprus", "Dominica", "Grenada", "Kiribati", "Maldives",
+      "Micronesia, Fed. Sts.", "S\u00e3o Tom\u00e9 and Principe", "Saudi Arabia", "Seychelles",
+      "St. Kitts and Nevis", "St. Lucia", "St. Vincent and the Grenadines", "Taiwan, China", "Tonga"
     ),
     lat = c(
       33.818756, 41.134874, 28.055993, -12.270614, -34.683988, 40.287328, -25.764182,
@@ -776,7 +876,9 @@ get_country_coordinates <- function() {
       -8.829322, 8.520780, 10.457173, 34.088955, 39.137013, 39.125471,
       1.274232, 49.195608, 23.905320, 54.011650, 44.743732,
       -32.791341, 41.775401, -16.216969, 7.122274, 16.544298, 31.900000,
-      15.917281, -13.455525, -18.997047
+      15.917281, -13.455525, -18.997047,
+      17.07, 24.28, 26.03, 4.54, 7.63, 16.00, -11.88, 35.05, 15.43, 12.12, 1.33, 3.20,
+      6.92, 0.19, 24.12, -4.68, 17.36, 13.91, 13.25, 23.70, -21.18
     ),
     lng = c(
       65.926000, 20.051846, 2.631188, 17.531783, -64.762615, 44.938312, 134.303829,
@@ -804,7 +906,9 @@ get_country_coordinates <- function() {
       125.845108, 0.963860, -61.265902, 9.556129, 35.172801, 59.446422,
       32.368665, 31.315584, 54.292670, -2.758142, -103.629563,
       -56.025206, 63.303093, 167.675346, -66.170544, 106.346508, 35.200000,
-      47.567787, 27.808582, 29.851013
+      47.567787, 27.808582, 29.851013,
+      -61.80, -76.59, 50.55, 114.73, -5.57, -24.00, 43.87, 33.22, -61.36, -61.68, 172.98, 73.22,
+      158.16, 6.61, 44.54, 55.49, -62.78, -60.98, -61.20, 120.96, -175.20
     ),
     stringsAsFactors = FALSE
   )

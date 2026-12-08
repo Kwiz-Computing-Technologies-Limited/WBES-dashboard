@@ -5,11 +5,14 @@ Deploy from the repository root:
     modal deploy deploy/modal/wbes_modal.py
 
 The image is built from the same Dockerfile as Cloud Run, with the same upload
-rules as .gcloudignore, so the git-ignored firm-level file
-data/processed/processed.parquet is baked into the private image when it is
-present on the deploying machine (full mode). Without it the app falls back to
-the committed aggregates. Set WBES_DATA_MODE=aggregated in the environment of
-the deploying shell to force the public aggregated mode instead.
+rules as .gcloudignore. The firm-level table (processed.parquet, private World
+Bank data) is no longer baked in from the deploying machine: the data build
+(deploy/modal/wbes_build.py) writes it to the private Modal Volume "wbes-data",
+and the app reads it from there (WBES_PROCESSED_FILE), so nothing private has
+to be downloaded to deploy. A processed.parquet left on the deploying machine
+is ignored. Without the Volume file the app falls back to the committed
+aggregates. Set WBES_DATA_MODE=aggregated in the environment of the deploying
+shell to force the public aggregated mode instead.
 
 Cost guard rails: the container scales to zero after SCALEDOWN seconds without
 traffic, and at most one container runs, which also keeps every Shiny session
@@ -30,10 +33,12 @@ def _ignore_patterns(root: pathlib.Path) -> list[str]:
     """The Cloud Build upload rules, reused so both hosts ship the same files."""
     lines = (root / ".gcloudignore").read_text().splitlines()
     pats = [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
-    return [p for p in pats if p != ".gitignore"]
+    return [p for p in pats if p != ".gitignore"] + ["data/processed/processed.parquet"]
 
 
 env = {"WBES_DATA_MODE": os.environ["WBES_DATA_MODE"]} if os.environ.get("WBES_DATA_MODE") else {}
+DATA_MOUNT = "/wbes-data"
+env["WBES_PROCESSED_FILE"] = f"{DATA_MOUNT}/build/formal/processed.parquet"
 
 if modal.is_local():
     # The image is defined on the deploying machine only; inside the container
@@ -52,6 +57,7 @@ app = modal.App("wbes-dashboard", image=image)
 
 
 @app.function(
+    volumes={DATA_MOUNT: modal.Volume.from_name("wbes-data")},
     cpu=1.0,
     memory=2048,
     min_containers=0,

@@ -1,5 +1,12 @@
 # WBES Data Directory
 
+**Current build (8 Dec 2026):** the World Bank's Indicators Database, Global Methodology,
+release of 11 November 2026, built on Modal next to the raw file. The raw file and the
+firm-level `processed.parquet` live only in the private Modal Volume `wbes-data`; this
+directory holds the aggregate tables. See `DEPLOY.md` ("Rebuilding the data") and
+`docs/data-defaults.md` for how figures are computed. The notes below describe the older
+local workflow and are kept for reference.
+
 This directory contains World Bank Enterprise Surveys data files.
 
 ## ✅ DATA AVAILABLE

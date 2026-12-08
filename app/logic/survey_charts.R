@@ -68,16 +68,16 @@ electricity_source_pie <- function(d) {
 #' @export
 INFRA_HEATMAP_MEASURES <- c(
   power_outages_per_month = "Power outages (per month)",
-  avg_outage_duration_hrs = "Outage duration (hours)",
+  outage_duration_hrs = "Outage duration (median hours)",
   firms_with_generator_pct = "Generator use (% of firms)",
-  water_insufficiency_pct = "Water shortages (% of firms)",
+  water_insufficiency_pct = "Water shortages (% of firms, surveys from 2023)",
   transport_obstacle = "Transport a major obstacle (% of firms)"
 )
 
 # Short axis labels for the heatmap columns (the hover text gives the full name)
 INFRA_HEATMAP_SHORT <- c(
   power_outages_per_month = "Outages a month",
-  avg_outage_duration_hrs = "Outage hours",
+  outage_duration_hrs = "Outage hours (median)",
   firms_with_generator_pct = "Generator use %",
   water_insufficiency_pct = "Water shortages %",
   transport_obstacle = "Transport obstacle %"
@@ -243,6 +243,136 @@ digital_chart <- function(d) {
       title = list(text = "Digital Connectivity (%)", font = list(size = 14)),
       yaxis = list(title = "% of Firms", range = c(0, 100), ticksuffix = "%"),
       xaxis = list(title = ""),
+      paper_bgcolor = "rgba(0,0,0,0)"
+    ) |>
+    config(displayModeBar = FALSE)
+}
+
+# Countries in view with a value, largest first, at most `top`
+top_countries <- function(d, col, top) {
+  if (is.null(d) || !all(c("country", col) %in% names(d))) return(NULL)
+  d <- d[!is.na(d[[col]]), , drop = FALSE]
+  if (nrow(d) == 0) return(NULL)
+  d <- d[order(-d[[col]]), , drop = FALSE]
+  utils::head(d, top)
+}
+
+#' Losses from power outages, by country (in4, in4_c)
+#'
+#' The Enterprise Surveys publish losses for all firms as a median (in4), which
+#' is 0 wherever most firms had no outage, and the average among the firms that
+#' had outages (in4_c). Bars give the latter for the countries in view with the
+#' highest losses; the hover adds the median for all firms.
+#'
+#' @param d Country rows in view
+#' @param top Most countries to show
+#' @return A plotly bar chart
+#' @export
+outage_losses_chart <- function(d, top = 15) {
+  d <- top_countries(d, "outage_losses_affected_pct", top)
+  if (is.null(d)) return(empty_chart("Losses from power outages were not collected for these firms"))
+  med <- if ("outage_losses_pct" %in% names(d)) d$outage_losses_pct else rep(NA_real_, nrow(d))
+  d$country <- factor(d$country, levels = rev(d$country))
+  plot_ly(d, y = ~country, x = ~outage_losses_affected_pct, type = "bar", orientation = "h",
+          marker = list(color = "#dc3545"),
+          customdata = ifelse(is.na(med), "n.a.", sprintf("%.1f%%", med)),
+          hovertemplate = paste0("%{y}: %{x:.1f}% of annual sales lost (firms with outages)",
+                                 "<br>Median, all firms: %{customdata}<extra></extra>")) |>
+    layout(
+      xaxis = list(title = "% of annual sales lost (firms with outages)", ticksuffix = "%"),
+      yaxis = list(title = "", automargin = TRUE),
+      paper_bgcolor = "rgba(0,0,0,0)"
+    ) |>
+    config(displayModeBar = FALSE)
+}
+
+#' Why firms did not apply for a loan (fin20, fin26), as shares of all firms
+#' @export
+LOAN_REASONS <- c(
+  no_loan_needed_pct = "No need: had enough capital",
+  loan_terms_deterred_pct = "Put off: procedures, interest rates or collateral"
+)
+
+#' Bars: share of firms that did not apply for a loan, by main reason
+#'
+#' Both are shares of all firms (applicants count as neither), averaged over the
+#' countries in view.
+#'
+#' @param d Country rows in view
+#' @return A plotly bar chart
+#' @export
+loan_reasons_chart <- function(d) {
+  vals <- vapply(names(LOAN_REASONS), function(col) row_mean(d, col), numeric(1))
+  keep <- !is.na(vals)
+  if (!any(keep)) return(empty_chart("Reasons for not applying were not collected for these firms"))
+  df <- data.frame(reason = factor(unname(LOAN_REASONS[keep]), levels = unname(LOAN_REASONS[keep])),
+                   pct = unname(vals[keep]))
+  plot_ly(df, x = ~reason, y = ~pct, type = "bar", marker = list(color = c("#1B6B5F", "#F49B7A")[keep]),
+          hovertemplate = "%{x}: %{y:.1f}% of firms<extra></extra>") |>
+    layout(
+      yaxis = list(title = "% of Firms", range = c(0, 100), ticksuffix = "%"),
+      xaxis = list(title = ""),
+      paper_bgcolor = "rgba(0,0,0,0)"
+    ) |>
+    config(displayModeBar = FALSE)
+}
+
+#' Days from a loan application to the decision (fin27), by country
+#'
+#' Asked in surveys from 2023 onwards, of firms that applied. Countries with
+#' fewer than 30 applicants who answered are blank (MIN_RESPONDENTS).
+#'
+#' @param d Country rows in view
+#' @param top Most countries to show
+#' @return A plotly bar chart
+#' @export
+loan_decision_chart <- function(d, top = 20) {
+  d <- top_countries(d, "days_to_loan_decision", top)
+  if (is.null(d)) {
+    return(empty_chart("Days to a loan decision: surveys from 2023, at least 30 applicants"))
+  }
+  d$country <- factor(d$country, levels = rev(d$country))
+  plot_ly(d, y = ~country, x = ~days_to_loan_decision, type = "bar", orientation = "h",
+          marker = list(color = "#1B6B5F"),
+          hovertemplate = "%{y}: %{x:.1f} days on average<extra></extra>") |>
+    layout(
+      xaxis = list(title = "Days to a decision (average)"),
+      yaxis = list(title = "", automargin = TRUE),
+      paper_bgcolor = "rgba(0,0,0,0)"
+    ) |>
+    config(displayModeBar = FALSE)
+}
+
+#' Gifts or informal payments firms expect, by type of transaction (corr*)
+#' @export
+GIFT_TRANSACTIONS <- c(
+  gift_tax_officials_pct = "Meetings with tax officials",
+  gift_operating_license_pct = "Getting an operating licence",
+  gift_electricity_pct = "Getting an electrical connection",
+  gift_get_things_done_pct = "To get things done (in general)"
+)
+
+#' Bars: share of firms expecting to give a gift, by transaction
+#'
+#' corr1, corr10 and corr6 are shares of the firms that had that transaction;
+#' corr4 is a share of all firms. Each bar averages the countries in view.
+#'
+#' @param d Country rows in view
+#' @return A plotly bar chart
+#' @export
+gifts_chart <- function(d) {
+  vals <- vapply(names(GIFT_TRANSACTIONS), function(col) row_mean(d, col), numeric(1))
+  keep <- !is.na(vals)
+  if (!any(keep)) return(empty_chart("Gifts by transaction were not collected for these firms"))
+  df <- data.frame(what = unname(GIFT_TRANSACTIONS[keep]), pct = unname(vals[keep]))
+  df <- df[order(df$pct), ]
+  df$what <- factor(df$what, levels = df$what)
+  plot_ly(df, y = ~what, x = ~pct, type = "bar", orientation = "h",
+          marker = list(color = "#dc3545"),
+          hovertemplate = "%{y}: %{x:.1f}% of firms<extra></extra>") |>
+    layout(
+      xaxis = list(title = "% of Firms Expected to Give a Gift", ticksuffix = "%"),
+      yaxis = list(title = "", automargin = TRUE),
       paper_bgcolor = "rgba(0,0,0,0)"
     ) |>
     config(displayModeBar = FALSE)
