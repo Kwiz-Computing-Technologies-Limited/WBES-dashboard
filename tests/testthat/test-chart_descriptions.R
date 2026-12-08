@@ -50,7 +50,7 @@ test_that("every chart and map call in the desktop modules passes a description"
   }), recursive = FALSE)
   texts <- vapply(calls, description_text, "")
   ids <- vapply(calls, function(cl) as.character(cl[[3]]), "")
-  expect_equal(length(calls), 261)
+  expect_equal(length(calls), 272)
   expect_equal(ids[is.na(texts) | !nzchar(trimws(texts))], character(0))
 })
 
@@ -123,7 +123,7 @@ test_that("each of the 267 charts and maps shows its own plain description on th
   ids <- sub(".*id=\"([^\"]+)\".*", "\\1", tags)
   kinds <- ifelse(grepl("class=\"leaflet", tags, fixed = TRUE), "map", "chart")
   # Desktop pages: 222 charts and 35 maps; Mobile View: 9 charts and 1 map.
-  expect_equal(as.vector(table(kinds)[c("chart", "map")]), c(235, 36))
+  expect_equal(as.vector(table(kinds)[c("chart", "map")]), c(245, 37))
 
   # The description is the first thing in the caption that follows the output.
   after <- substring(html, m + attr(m, "match.length"), m + attr(m, "match.length") + 2000)

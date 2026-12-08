@@ -52,7 +52,7 @@ test_that("every chart download button names a chart or map on the page", {
   found <- widget[match(targets, ids)]
   expect_equal(sum(is.na(found)), 0)
   expect_equal(found, kinds)
-  expect_equal(length(targets), 227)
-  expect_equal(as.vector(table(kinds)[c("chart", "map")]), c(192, 35))
+  expect_equal(length(targets), 238)
+  expect_equal(as.vector(table(kinds)[c("chart", "map")]), c(202, 36))
   expect_equal(anyDuplicated(targets), 0)
 })

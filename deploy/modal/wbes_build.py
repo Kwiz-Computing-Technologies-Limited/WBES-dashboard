@@ -105,6 +105,7 @@ def informal() -> dict:
     env_src = str(pathlib.Path(MNT) / INFORMAL_DTA)
     os.environ["WBES_INFORMAL_DTA"] = env_src
     os.environ["WBES_INFORMAL_OUT"] = str(out)
+    os.environ["WBES_CHECK_SURVEY"] = "1"   # check the standard errors against the survey package
     rc = _run(["Rscript", "scripts/build_informal.R"], log)
     res = {"rc": rc, "log_tail": _tail(log)}
     if rc == 0:
