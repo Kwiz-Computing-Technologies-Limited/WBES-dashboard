@@ -58,3 +58,5 @@ Thumbs.db
 .posit/
 Notes on Standardized Dataset.pdf
 
+# Rendered stage PDFs live in the documents store (Cloudflare R2), referenced by URL; the Markdown stays in git.
+[0-9][0-9]_Stage[0-9]*.pdf
