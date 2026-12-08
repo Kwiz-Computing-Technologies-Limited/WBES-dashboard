@@ -9,6 +9,10 @@
 
 options(box.path = here::here())
 
+# Made-up countries with a handful of firms: the 30-respondent minimum
+# (app/logic/indicator_methods.R) is lowered to 1 for this file.
+withr::local_options(wbes.min_respondents = 1L)
+
 box::use(
   testthat[test_that, expect_equal, expect_true, expect_lt, expect_gt, skip_if_not],
   app/logic/public_data[pool_firms, collapse_cells, suppress_small_items, aggregate_cells,

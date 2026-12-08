@@ -791,18 +791,22 @@ prefetch_wb_data_for_countries <- function(wbes_countries, timeout_seconds = 300
     cat_frames <- list()
     for (category_name in names(indicators)) {
       category_codes <- unname(unlist(indicators[[category_name]]))
-      fr <- tryCatch(
-        fetch_wb_indicators_batch(
-          iso3_codes = valid_mapping$iso3c,
-          indicators = category_codes,
-          start_year = 2006  # Match WBES coverage
-        ),
-        error = function(e) {
-          log_warn(sprintf("Category '%s' skipped: %s",
-                           category_name, substr(e$message, 1, 80)))
-          NULL
-        }
-      )
+      fr <- NULL
+      for (attempt in 1:3) {   # the API times out now and then; try a category up to 3 times
+        fr <- tryCatch(
+          fetch_wb_indicators_batch(
+            iso3_codes = valid_mapping$iso3c,
+            indicators = category_codes,
+            start_year = 2006  # Match WBES coverage
+          ),
+          error = function(e) {
+            log_warn(sprintf("Category '%s' skipped: %s",
+                             category_name, substr(e$message, 1, 80)))
+            NULL
+          }
+        )
+        if (!is.null(fr) && nrow(fr) > 0) break
+      }
       if (!is.null(fr) && nrow(fr) > 0) {
         present <- intersect(category_codes, names(fr))
         cat_frames[[category_name]] <- fr[, c("iso3c", "date", present), drop = FALSE]

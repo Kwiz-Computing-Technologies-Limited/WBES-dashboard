@@ -15,6 +15,11 @@ box::use(
   app/logic/data_artifacts[fix_legacy_columns]
 )
 
+# The made-up countries below have a handful of firms each, so this file lowers
+# the 30-respondent minimum (app/logic/indicator_methods.R) to 1; the test of
+# the committed tables puts it back, and test-indicator_methods.R tests the rule.
+withr::local_options(wbes.min_respondents = 1L)
+
 # Two countries. A surveyed in 2010 and 2020, B in 2019. In A's 2020 survey the
 # first firm is large, but most of its firms are small.
 firms <- function() {
@@ -137,8 +142,11 @@ processed_path <- here::here("data/processed/processed.parquet")
 
 test_that("the committed country tables are the weighted latest-survey figures of the firms", {
   skip_if_not(file.exists(processed_path), "processed.parquet (git-ignored) not present")
+  withr::local_options(wbes.min_respondents = 30L)
   rows <- fix_legacy_columns(arrow::read_parquet(processed_path))
-  cols <- c("power_outages_per_month", "firms_with_credit_line_pct", "finance_obstacle_pct")
+  # a mean, a median (outage duration) and a follow-up-weighted question (fin27)
+  cols <- intersect(c("power_outages_per_month", "firms_with_credit_line_pct", "finance_obstacle_pct",
+                      "outage_duration_hrs", "days_to_loan_decision"), names(rows))
   expected <- build_country_tables(rows, cols)
   for (tbl in c("latest", "country_size", "country_sector", "country_panel")) {
     committed <- fix_legacy_columns(
@@ -148,8 +156,11 @@ test_that("the committed country tables are the weighted latest-survey figures o
     if (tbl %in% c("latest", "country_size", "country_sector")) keys <- setdiff(keys, "year")
     m <- merge(expected[[tbl]], committed, by = keys, suffixes = c(".x", ""))
     expect_equal(nrow(m), nrow(expected[[tbl]]), info = tbl)
-    for (col in cols) {
-      expect_lt(max(abs(m[[paste0(col, ".x")]] - m[[col]]), na.rm = TRUE), 1e-9)
+    for (col in intersect(cols, names(committed))) {
+      expect_equal(is.na(m[[paste0(col, ".x")]]), is.na(m[[col]]), info = paste(tbl, col))
+      if (any(!is.na(m[[col]]))) {
+        expect_lt(max(abs(m[[paste0(col, ".x")]] - m[[col]]), na.rm = TRUE), 1e-9)
+      }
     }
     expect_equal(m$sample_size.x, m$sample_size, info = tbl)
   }

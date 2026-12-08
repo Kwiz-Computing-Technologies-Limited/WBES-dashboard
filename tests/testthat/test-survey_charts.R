@@ -18,7 +18,7 @@ countries <- function() {
     country = c("A", "B", "C"),
     region = c("AFR", "AFR", "SAR"),
     power_outages_per_month = c(4, 8, 12),
-    avg_outage_duration_hrs = c(1, 3, 2),
+    outage_duration_hrs = c(1, 3, 2),
     firms_with_generator_pct = c(40, 60, 70),
     water_insufficiency_pct = c(10, NA, 30),
     transport_obstacle = c(20, 30, 25),

@@ -15,7 +15,8 @@ box::use(
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
+  app/logic/survey_charts[gifts_chart, empty_chart]
 )
 
 # Helper function to create chart container with download button and caption
@@ -49,7 +50,7 @@ ui <- function(id) {
       column(3, uiOutput(ns("kpi_corruption"))),
       column(3, uiOutput(ns("kpi_bribery"))),
       column(3, uiOutput(ns("kpi_affected_firms"))),
-      column(3, uiOutput(ns("kpi_severity")))
+      column(3, uiOutput(ns("kpi_depth")))
     ),
 
     # Tab-specific filters (Region and Firm Size are in sidebar)
@@ -61,7 +62,8 @@ ui <- function(id) {
             fluidRow(
               column(4, selectInput(ns("indicator"), "Indicator",
                 choices = c("Corruption as Obstacle" = "IC.FRM.CORR.ZS",
-                           "Bribery Incidence" = "IC.FRM.BRIB.ZS"))),
+                           "Bribery Incidence" = "IC.FRM.BRIB.ZS",
+                           "Bribery Depth" = "bribery_depth_pct"))),
               column(4, selectInput(ns("sort"), "Sort By",
                 choices = c("Highest First" = "desc", "Lowest First" = "asc")))
             )
@@ -199,9 +201,30 @@ ui <- function(id) {
             chart_with_download(
               ns, "bribery_scatter", height = "350px", title = "Bribery Depth vs. Breadth",
               description = paste(
-                "Each dot is a country in view: bribery incidence (% of firms) across and",
-                "corruption as a major obstacle (% of firms) up. A dashed trend line rising to the",
-                "right means the two go together."
+                "Each dot is a country in view: breadth across, the % of firms asked for a bribe at",
+                "least once in six dealings with officials, and depth up, the % of those dealings",
+                "in which a bribe was asked for. The dashed line is the trend across countries."
+              )
+            )
+          )
+        )
+      )
+    ),
+
+    # Gifts expected, by type of transaction (corr1, corr4, corr6, corr10)
+    fluidRow(
+      class = "mb-4",
+      column(12,
+        card(
+          card_header(icon("hand-holding-usd"), " Gifts Expected, by Transaction"),
+          card_body(
+            chart_with_download(
+              ns, "gifts_by_transaction", height = "320px", title = "Gifts Expected, by Transaction",
+              description = paste(
+                "Share of firms expecting to give a gift or informal payment, averaged over the",
+                "countries in view: in meetings with tax officials, for an operating licence or an",
+                "electrical connection (each among the firms that had that dealing), and to get",
+                "things done in general (all firms)."
               )
             )
           )
@@ -253,6 +276,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
       switch(input$indicator,
         "IC.FRM.CORR.ZS" = "Corruption as Obstacle (%)",
         "IC.FRM.BRIB.ZS" = "Bribery Incidence (%)",
+        "bribery_depth_pct" = "Bribery Depth (% of dealings)",
         "Corruption"
       )
     })
@@ -288,15 +312,23 @@ server <- function(id, wbes_data, global_filters = NULL) {
           p("Countries with High Corruption")))
     })
 
-    output$kpi_severity <- renderUI({
+    # Bribery depth (graft2): the share of public transactions where a gift or
+    # informal payment was requested. (This box once showed a made-up "severity
+    # index", the average of two other figures.)
+    output$kpi_depth <- renderUI({
       req(filtered())
-      d <- filtered()
-      # Calculate composite severity score
-      severity <- round(mean((d$IC.FRM.CORR.ZS + d$IC.FRM.BRIB.ZS) / 2, na.rm = TRUE), 1)
+      v <- filtered()$bribery_depth_pct
+      val <- if (is.null(v) || all(is.na(v))) "n.a." else paste0(round(mean(v, na.rm = TRUE), 1), "%")
       div(class = "card bg-secondary text-white h-100",
         div(class = "card-body text-center",
-          h2(paste0(severity, "%")),
-          p("Governance Severity Index")))
+          h2(val),
+          p("Bribery Depth (% of dealings)")))
+    })
+
+    # Gifts expected, by transaction
+    output$gifts_by_transaction <- renderPlotly({
+      req(filtered())
+      gifts_chart(filtered())
     })
 
     # Interactive Map
@@ -336,6 +368,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
       ind_label <- switch(indicator,
         "IC.FRM.CORR.ZS" = "Corruption as Obstacle (%)",
         "IC.FRM.BRIB.ZS" = "Bribery Incidence (%)",
+        "bribery_depth_pct" = "Bribery Depth (% of dealings)",
         indicator
       )
 
@@ -559,13 +592,14 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # Bribery scatter
     output$bribery_scatter <- renderPlotly({
       req(filtered())
-      d <- filtered() |> filter(!is.na(IC.FRM.BRIB.ZS), !is.na(IC.FRM.CORR.ZS))
+      if (!"bribery_depth_pct" %in% names(filtered())) return(empty_chart("Bribery depth not available"))
+      d <- filtered() |> filter(!is.na(IC.FRM.BRIB.ZS), !is.na(bribery_depth_pct))
 
       if (nrow(d) == 0) {
         return(plot_ly() |> layout(annotations = list(list(text = "No data available", showarrow = FALSE))))
       }
 
-      p <- plot_ly(d, x = ~IC.FRM.BRIB.ZS, y = ~IC.FRM.CORR.ZS,
+      p <- plot_ly(d, x = ~IC.FRM.BRIB.ZS, y = ~bribery_depth_pct,
               type = "scatter", mode = "markers",
               name = "Countries",
               text = ~country,
@@ -576,7 +610,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       # Add trend line if enough data points
       if (nrow(d) >= 3) {
-        model <- tryCatch(lm(IC.FRM.CORR.ZS ~ IC.FRM.BRIB.ZS, data = d), error = function(e) NULL)
+        model <- tryCatch(lm(bribery_depth_pct ~ IC.FRM.BRIB.ZS, data = d), error = function(e) NULL)
         if (!is.null(model)) {
           x_seq <- seq(min(d$IC.FRM.BRIB.ZS, na.rm = TRUE), max(d$IC.FRM.BRIB.ZS, na.rm = TRUE), length.out = 50)
           y_pred <- predict(model, newdata = data.frame(IC.FRM.BRIB.ZS = x_seq))
@@ -595,8 +629,8 @@ server <- function(id, wbes_data, global_filters = NULL) {
       }
 
       p |> layout(
-          xaxis = list(title = "Bribery Incidence (%)"),
-          yaxis = list(title = "Corruption as Obstacle (%)"),
+          xaxis = list(title = "Breadth: Firms Asked for a Bribe (%)"),
+          yaxis = list(title = "Depth: Dealings with a Bribe Request (%)"),
           legend = list(orientation = "h", y = -0.2, x = 0.5, xanchor = "center"),
           margin = list(b = 80),
           paper_bgcolor = "rgba(0,0,0,0)",

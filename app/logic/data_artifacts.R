@@ -34,6 +34,11 @@ PARQUET_TABLES <- c(
 # available the app still runs on the aggregate tables, with reduced firm-level
 # drill-down in the few modules that use it.
 PROCESSED_URL_ENV <- "WBES_PROCESSED_URL"
+# A path to the firm table on a mounted private volume (the Modal deploy mounts
+# the "wbes-data" Volume, where the data build writes it). When set and present
+# it wins over a local copy, so an older file left on a deploying machine is
+# never baked in by mistake.
+PROCESSED_FILE_ENV <- "WBES_PROCESSED_FILE"
 
 # "aggregated" makes the app run on processed_cells.parquet only (public deploys).
 DATA_MODE_ENV <- "WBES_DATA_MODE"
@@ -132,12 +137,19 @@ download_gcs_object <- function(gs_url, dest) {
 
 #' Resolve the firm-level processed.parquet to a local path (download if needed)
 #'
-#' Order: local file (dev / image-baked) -> WBES_PROCESSED_URL (gs:// via the
-#' service account, or an https download URL) -> NULL.
+#' Order: WBES_PROCESSED_FILE (a mounted private volume) -> local file (dev /
+#' image-baked) -> WBES_PROCESSED_URL (gs:// via the service account, or an
+#' https download URL) -> NULL.
 #'
 #' @param data_path Base data directory
 #' @return Path to a readable processed.parquet, or NULL if unavailable
+#' @export
 resolve_processed_path <- function(data_path = here("data")) {
+  mounted <- Sys.getenv(PROCESSED_FILE_ENV, unset = "")
+  if (nzchar(mounted) && file.exists(mounted)) {
+    return(mounted)
+  }
+  if (nzchar(mounted)) log_warn(sprintf("%s is set but the file is not there", PROCESSED_FILE_ENV))
   local_path <- file.path(artifact_dir(data_path), "processed.parquet")
   if (file.exists(local_path)) {
     return(local_path)
@@ -254,7 +266,8 @@ withheld_note <- function(rows, dimensions) {
 #' capital financed by other financing) as `overdraft_facility_pct` and fin22
 #' (% of firms using supplier or customer credit for working capital) as
 #' `days_to_get_loan`, and filled `IC.FRM.FINA.ZS`, the finance-obstacle code,
-#' with fin14 (credit lines). A firm table from such a build (processed.parquet
+#' with fin14 (credit lines). Builds before the 11 Nov 2026 release called the
+#' outage duration (in3, published as a median) `avg_outage_duration_hrs`. A firm table from such a build (processed.parquet
 #' is not in the repository) gets the right names and the right finance
 #' obstacle here. Tables already built with the new names pass unchanged.
 #'
@@ -265,7 +278,8 @@ fix_legacy_columns <- function(df) {
   if (is.null(df)) return(df)
   renames <- c(loan_application_pct = "finance_obstacle_pct",
                overdraft_facility_pct = "working_capital_other_pct",
-               days_to_get_loan = "supplier_credit_wc_pct")
+               days_to_get_loan = "supplier_credit_wc_pct",
+               avg_outage_duration_hrs = "outage_duration_hrs")
   for (old in names(renames)) {
     new <- renames[[old]]
     if (old %in% names(df) && !new %in% names(df)) names(df)[names(df) == old] <- new

@@ -11,9 +11,17 @@
 # country_region, regional) are built with these functions, and pages that need
 # a combination no table holds (a sector and a size, a sector in given years)
 # compute it here from the firm rows.
+#
+# Two rules from app/logic/indicator_methods.R apply to every figure:
+# - an indicator the World Bank publishes as a median (outage duration, outage
+#   losses, days to a water or internet connection) is a survey-weighted median,
+#   not a mean;
+# - a figure needs at least MIN_RESPONDENTS firms that answered (30), or it is
+#   left blank.
 
 box::use(
-  stats[complete.cases]
+  stats[complete.cases],
+  app/logic/indicator_methods[indicator_statistic, min_respondents]
 )
 
 # Columns that describe a country rather than measure it.
@@ -76,6 +84,27 @@ weighted_mean <- function(x, w) {
   sum(x[ok] * w[ok]) / sum(w[ok])
 }
 
+#' Survey-weighted median, as Stata computes it with analytic weights
+#'
+#' The Enterprise Surveys compute their medians in Stata. With the values
+#' sorted and W_i the running sum of weights, the median is the first value
+#' whose W_i reaches half the total weight; when W_i equals half the total
+#' exactly, it is the average of that value and the next.
+#'
+#' @param x Values
+#' @param w Weights, same length
+#' @return The weighted median over non-missing x, or NA when none answered
+#' @export
+weighted_median <- function(x, w) {
+  ok <- !is.na(x) & !is.na(w) & w > 0
+  if (!any(ok)) return(NA_real_)
+  x <- x[ok]; w <- w[ok]
+  o <- order(x); x <- x[o]; w <- w[o]
+  cw <- cumsum(w); half <- cw[length(cw)] / 2
+  i <- which(cw >= half * (1 - 1e-12))[1]
+  if (i < length(x) && abs(cw[i] - half) <= 1e-9 * cw[length(cw)]) (x[i] + x[i + 1]) / 2 else x[i]
+}
+
 #' Weighted means of indicators by group
 #'
 #' One row per combination of `by` present in the rows. Each indicator is the
@@ -87,15 +116,25 @@ weighted_mean <- function(x, w) {
 #' a weight per indicator, `<col>__w`: each answering row holds its cell's
 #' survey weight for that indicator, shared over the cell's respondents, so the
 #' result equals the firm-level weighted mean of the firms the cells publish.
+#' Firm rows may carry `<col>__w` too: the follow-up weight of the 2023
+#' follow-up surveys for the questions they collected (wbes_data.R).
+#'
+#' Columns the method table marks "median" get the survey-weighted median of
+#' the group's firms instead of the mean. Cells hold means, not firms, so on
+#' the aggregated stand-in (rows with `cell_id`) those columns are left blank.
+#' Every figure needs at least `min_n` respondents.
 #'
 #' @param rows Firm rows
 #' @param by Grouping columns
 #' @param indicators Columns to average (default: every indicator column)
 #' @param carry Descriptive columns to keep
-#' @param weighted FALSE for plain means
+#' @param weighted FALSE for plain means (and no medians)
+#' @param min_n Fewest respondents a figure may rest on (min_respondents(), 30);
+#'   pass 1 when the rows are countries, not firms
 #' @return Data frame: `by`, indicators, `carry`, sample_size
 #' @export
-group_means <- function(rows, by, indicators = NULL, carry = character(0), weighted = TRUE) {
+group_means <- function(rows, by, indicators = NULL, carry = character(0), weighted = TRUE,
+                        min_n = min_respondents()) {
   if (is.null(indicators)) indicators <- indicator_columns(rows)
   indicators <- intersect(setdiff(indicators, c(by, carry)), names(rows))
   carry <- intersect(setdiff(carry, by), names(rows))
@@ -109,6 +148,7 @@ group_means <- function(rows, by, indicators = NULL, carry = character(0), weigh
   w <- firm_weights(rows, weighted)
   first <- match(levels(key), key)
   out <- as.data.frame(rows[first, by, drop = FALSE])
+  stand_in <- "cell_id" %in% names(rows)
   for (col in indicators) {
     x <- suppressWarnings(as.numeric(rows[[col]]))
     wc <- w
@@ -117,9 +157,24 @@ group_means <- function(rows, by, indicators = NULL, carry = character(0), weigh
       wc[is.na(wc)] <- 0
     }
     ok <- !is.na(x) & wc > 0
-    num <- rowsum(ifelse(ok, x * wc, 0), key, reorder = TRUE)[, 1]
-    den <- rowsum(ifelse(ok, wc, 0), key, reorder = TRUE)[, 1]
-    out[[col]] <- ifelse(den > 0, num / den, NA_real_)
+    answered <- rowsum(as.integer(ok), key, reorder = TRUE)[, 1]
+    if (weighted && indicator_statistic(col) == "median") {
+      val <- if (stand_in) {
+        rep(NA_real_, nlevels(key))
+      } else {
+        idx <- split(which(ok), key[ok], drop = FALSE)
+        vapply(levels(key), function(k) {
+          i <- idx[[k]]
+          if (length(i) == 0) NA_real_ else weighted_median(x[i], wc[i])
+        }, numeric(1), USE.NAMES = FALSE)
+      }
+    } else {
+      num <- rowsum(ifelse(ok, x * wc, 0), key, reorder = TRUE)[, 1]
+      den <- rowsum(ifelse(ok, wc, 0), key, reorder = TRUE)[, 1]
+      val <- ifelse(den > 0, num / den, NA_real_)
+    }
+    val[answered < min_n] <- NA_real_
+    out[[col]] <- unname(val)
   }
   for (col in carry) {
     v <- rows[[col]]
@@ -174,7 +229,7 @@ build_country_tables <- function(rows, indicators = NULL, weighted = TRUE) {
 regional_table <- function(latest, indicators) {
   countries <- latest[!is.na(latest$region), , drop = FALSE]
   regional <- group_means(countries, "region", intersect(indicators, names(countries)),
-                          weighted = FALSE)
+                          weighted = FALSE, min_n = 1)
   regional$countries_count <- regional$sample_size
   firms <- rowsum(countries$sample_size, countries$region)
   regional$sample_size <- as.integer(firms[match(regional$region, rownames(firms)), 1])

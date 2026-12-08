@@ -36,10 +36,14 @@ ui <- function(id) {
                providing comparable, standardized data on the business environment across economies."),
             
             tags$ul(
-              tags$li(tags$strong("Coverage:"), " 168 economies worldwide"),
-              tags$li(tags$strong("Sample:"), " 253,000+ businesses surveyed since 2002"),
+              tags$li(tags$strong("Release:"), " Indicators Database, Global Methodology, 11 November 2026"),
+              tags$li(tags$strong("Coverage:"), " 181 economies, 471 surveys from 2006 to 2026"),
+              tags$li(tags$strong("Sample:"), " 292,314 firms"),
               tags$li(tags$strong("Indicators:"), " 150+ standardized indicators"),
               tags$li(tags$strong("Methodology:"), " Stratified random sampling with sampling weights"),
+              tags$li(tags$strong("Figures:"), paste(
+                " survey-weighted means, or medians where the World Bank publishes medians;",
+                "each needs at least 30 firms that answered")),
               tags$li(tags$strong("Frequency:"), " Rolling surveys, typically every 3-5 years per country")
             ),
             

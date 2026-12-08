@@ -39,7 +39,7 @@ coords <- data.frame(country = c("A", "B", "C"), lat = c(0, 10, 20), lng = c(0, 
 test_that("each indicator has its own unit", {
   expect_equal(indicator_unit("power_outages_per_month")$popup, " a month")
   expect_equal(indicator_unit("power_outages_per_month")$legend, "")
-  expect_equal(indicator_unit("avg_outage_duration_hrs")$popup, " hours")
+  expect_equal(indicator_unit("outage_duration_hrs")$popup, " hours")
   expect_equal(indicator_unit("days_to_internet_connection")$popup, " days")
   expect_equal(indicator_unit("security_costs_pct")$popup, "% of sales")
   expect_equal(indicator_unit("collateral_required_pct")$popup, "% of the loan's value")
@@ -60,8 +60,8 @@ test_that("map popups and legends use the indicator's unit", {
   expect_match(popups(share)[1], "5% of firms", fixed = TRUE)
   expect_true(all(grepl("%$", legend(share)$labels)))
 
-  m3 <- create_wbes_map_3d(points("avg_outage_duration_hrs", c(1, 2, 3)), coords,
-                           "avg_outage_duration_hrs", color_label = "Outage Duration")
+  m3 <- create_wbes_map_3d(points("outage_duration_hrs", c(1, 2, 3)), coords,
+                           "outage_duration_hrs", color_label = "Outage Duration")
   expect_match(popups(m3)[3], "Outage Duration: 3 hours", fixed = TRUE)
 })
 

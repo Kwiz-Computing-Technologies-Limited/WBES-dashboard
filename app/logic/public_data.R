@@ -85,9 +85,15 @@ collapse_cells <- function(firms, indicators) {
   g <- factor(key, levels = groups)
   out <- as.data.frame(firms[match(groups, key), keys, drop = FALSE])
   out$n_firms <- as.integer(tabulate(g, nbins = length(groups)))
-  w <- firm_weights(firms)
+  w_all <- firm_weights(firms)
   for (col in indicators) {
     x <- suppressWarnings(as.numeric(firms[[col]]))
+    # A question from the 2023 follow-up surveys carries its own weight (`<col>__w`)
+    w <- w_all
+    if (paste0(col, "__w") %in% names(firms)) {
+      w <- suppressWarnings(as.numeric(firms[[paste0(col, "__w")]]))
+      w[is.na(w)] <- 0
+    }
     ok <- !is.na(x) & w > 0
     num <- rowsum(ifelse(ok, x * w, 0), g, reorder = TRUE)[, 1]
     den <- rowsum(ifelse(ok, w, 0), g, reorder = TRUE)[, 1]

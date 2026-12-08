@@ -65,7 +65,7 @@ DOMAINS <- list(
     icon = "bolt",
     indicators = c(
       "Power Outages (per month)" = "power_outages_per_month",
-      "Avg Outage Duration (hrs)" = "avg_outage_duration_hrs",
+      "Outage Duration (median hrs)" = "outage_duration_hrs",
       "Firms with Generator (%)" = "firms_with_generator_pct",
       "Electricity Obstacle" = "electricity_obstacle"
     )
@@ -263,7 +263,7 @@ ui <- function(id) {
                 selectInput(ns("infra_map_indicator"), "Map Indicator",
                   choices = c(
                     "Power Outages/Month" = "power_outages_per_month",
-                    "Outage Duration (hrs)" = "avg_outage_duration_hrs",
+                    "Outage Duration (median hrs)" = "outage_duration_hrs",
                     "Generator Usage (%)" = "firms_with_generator_pct"
                   ))
               ),
@@ -1478,7 +1478,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
       indicator <- if (!is.null(input$infra_map_indicator)) input$infra_map_indicator else "power_outages_per_month"
       palette_info <- switch(indicator,
         "power_outages_per_month" = list(palette = "YlOrRd", label = "Power Outages/Month"),
-        "avg_outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (hrs)"),
+        "outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (median hrs)"),
         "firms_with_generator_pct" = list(palette = "Oranges", label = "Generator Usage (%)"),
         list(palette = "YlOrRd", label = indicator)
       )
@@ -1704,7 +1704,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
     })
     output$infra_kpi_duration <- renderUI({
       req(comparison_data())
-      val <- round(mean(comparison_data()$avg_outage_duration_hrs, na.rm = TRUE), 1)
+      val <- round(mean(comparison_data()$outage_duration_hrs, na.rm = TRUE), 1)
       create_kpi_card(paste0(val, " hrs"), "Avg Duration", "warning")
     })
     output$infra_kpi_generator <- renderUI({
@@ -2223,7 +2223,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
       indicators <- c(
         "power_outages_per_month" = "Power Outages",
-        "avg_outage_duration_hrs" = "Outage Duration",
+        "outage_duration_hrs" = "Outage Duration",
         "firms_with_generator_pct" = "Generator Usage",
         "electricity_obstacle" = "Electricity Obstacle"
       )

@@ -18,13 +18,15 @@ box::use(
   app/logic/firm_aggregates[group_means],
   app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
-  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
+  app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
+  app/logic/survey_charts[loan_reasons_chart, loan_decision_chart]
 )
 
 # Indicators the page averages per country
 FINANCE_INDICATORS <- c(
   "firms_with_bank_account_pct", "firms_with_credit_line_pct", "collateral_required_pct",
-  "loan_rejection_rate_pct", "finance_obstacle_pct", "supplier_credit_wc_pct"
+  "loan_rejection_rate_pct", "finance_obstacle_pct", "supplier_credit_wc_pct",
+  "no_loan_needed_pct", "loan_terms_deterred_pct", "days_to_loan_decision"
 )
 
 # Helper function to create chart container with download button and caption
@@ -152,8 +154,8 @@ ui <- function(id) {
             title = "Access to Finance as an Obstacle",
             description = paste(
               "The red slice is the average share of firms, over the countries in view, that",
-              "call access to finance a major or very severe obstacle. The survey's reasons for",
-              "not applying for a loan are not in this data."
+              "call access to finance a major or very severe obstacle. Why firms did not apply",
+              "for a loan is shown further down the page."
             )
           )
         )
@@ -225,6 +227,41 @@ ui <- function(id) {
             description = paste(
               "Bars give the share of firms that pay for working capital with credit from",
               "suppliers or customers, averaged over each region's countries in view, highest first."
+            )
+          )
+        )
+      )
+    )
+  ),
+
+    # Why firms did not apply, and how long a decision takes (fin20, fin26, fin27)
+    fluidRow(
+      class = "mb-4",
+      column(6,
+      card(
+        card_header(icon("question-circle"), "Why Firms Did Not Apply for a Loan"),
+        card_body(
+          chart_with_download(
+            ns, "loan_reasons", height = "350px", title = "Why Firms Did Not Apply for a Loan",
+            description = paste(
+              "Two shares of all firms, averaged over the countries in view: firms that did not",
+              "apply because they had enough capital, and firms put off by complex procedures,",
+              "unfavourable interest rates or high collateral."
+            )
+          )
+        )
+      )
+    ),
+    column(6,
+      card(
+        card_header(icon("hourglass-half"), "Days to a Loan Decision"),
+        card_body(
+          chart_with_download(
+            ns, "loan_decision_days", height = "350px", title = "Days to a Loan Decision",
+            description = paste(
+              "Average days from a loan application to the lender's decision, for the 20 countries",
+              "in view with the longest waits. Asked in surveys from 2023 onwards; a country needs",
+              "at least 30 applicants who answered."
             )
           )
         )
@@ -397,9 +434,21 @@ server <- function(id, wbes_data, global_filters = NULL) {
         config(displayModeBar = FALSE)
     })
 
-    # Access to finance as an obstacle (fin16). The survey's reasons for not
-    # applying for a loan are not in this data, so the page shows the closest
-    # measure it has: how many firms name finance a major or very severe obstacle.
+    # Did not apply: no need (fin20) or put off by terms (fin26)
+    output$loan_reasons <- renderPlotly({
+      req(country_data())
+      loan_reasons_chart(country_data())
+    })
+
+    # Days from application to decision (fin27, surveys from 2023)
+    output$loan_decision_days <- renderPlotly({
+      req(country_data())
+      loan_decision_chart(country_data())
+    })
+
+    # Access to finance as an obstacle (fin16): how many firms name finance a
+    # major or very severe obstacle. The reasons for not applying are in
+    # loan_reasons (fin20, fin26).
     output$finance_obstacle_share <- renderPlotly({
       req(country_data())
       share <- mean(country_data()$finance_obstacle_pct, na.rm = TRUE)

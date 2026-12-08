@@ -43,7 +43,7 @@ DOMAINS <- list(
     icon = "bolt",
     indicators = c(
       "Power Outages (per month)" = "power_outages_per_month",
-      "Avg Outage Duration (hrs)" = "avg_outage_duration_hrs",
+      "Outage Duration (median hrs)" = "outage_duration_hrs",
       "Firms with Generator (%)" = "firms_with_generator_pct",
       "Water Insufficiency (%)" = "water_insufficiency_pct"
     )
@@ -264,7 +264,7 @@ ui <- function(id) {
             fluidRow(class = "mt-3",
               column(4, selectInput(ns("infra_map_indicator"), "Map Indicator",
                 choices = c("Power Outages/Month" = "power_outages_per_month",
-                            "Outage Duration (hrs)" = "avg_outage_duration_hrs",
+                            "Outage Duration (median hrs)" = "outage_duration_hrs",
                             "Firms with Generator (%)" = "firms_with_generator_pct",
                             "Water Insufficiency (%)" = "water_insufficiency_pct"))),
               column(12, map_with_caption(
@@ -1086,12 +1086,12 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
     output$infra_kpi_duration <- renderUI({
       req(comparison_data())
-      val <- mean(comparison_data()$avg_outage_duration_hrs, na.rm = TRUE)
+      val <- mean(comparison_data()$outage_duration_hrs, na.rm = TRUE)
       card(
         card_body(
           class = "text-center",
           h4(class = "text-primary-teal mb-0", round(val, 1)),
-          p(class = "text-muted small mb-0", "Avg Outage Duration (hrs)")
+          p(class = "text-muted small mb-0", "Outage Duration (median hrs)")
         )
       )
     })
@@ -1124,7 +1124,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       req(comparison_data())
       data <- comparison_data()
 
-      indicators <- c("power_outages_per_month", "avg_outage_duration_hrs",
+      indicators <- c("power_outages_per_month", "outage_duration_hrs",
                       "firms_with_generator_pct", "water_insufficiency_pct")
       labels <- c("Power Outages", "Outage Duration", "Generator %", "Water Insufficiency %")
 
@@ -1136,7 +1136,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       req(comparison_data())
       data <- comparison_data()
 
-      indicators <- c("power_outages_per_month", "avg_outage_duration_hrs", "firms_with_generator_pct", "water_insufficiency_pct")
+      indicators <- c("power_outages_per_month", "outage_duration_hrs", "firms_with_generator_pct", "water_insufficiency_pct")
       labels <- c("Power Outages", "Outage Duration", "Generator %", "Water %")
 
       available_indicators <- intersect(indicators, names(data))
@@ -1194,7 +1194,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       indicator <- if (!is.null(input$infra_map_indicator)) input$infra_map_indicator else "power_outages_per_month"
       palette_info <- switch(indicator,
         "power_outages_per_month" = list(palette = "Reds", label = "Power Outages/Month"),
-        "avg_outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (hrs)"),
+        "outage_duration_hrs" = list(palette = "YlOrRd", label = "Outage Duration (median hrs)"),
         "firms_with_generator_pct" = list(palette = "Oranges", label = "Firms with Generator (%)"),
         "water_insufficiency_pct" = list(palette = "Blues", label = "Water Insufficiency (%)"),
         list(palette = "Reds", label = indicator)
@@ -2825,7 +2825,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       indicators <- c(
         "power_outages_per_month" = "Power Outages",
-        "avg_outage_duration_hrs" = "Outage Duration",
+        "outage_duration_hrs" = "Outage Duration",
         "firms_with_generator_pct" = "Generator Usage",
         "water_insufficiency_pct" = "Water Issues"
       )
