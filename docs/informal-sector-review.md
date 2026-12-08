@@ -223,7 +223,7 @@ The informal database keeps a question only where its wording was the same, or n
 - the owner's age, experience, schooling, household, migration, past and current wage jobs, why they started and how they funded the start;
 - premises: home, fixed site, stall or hawker, and why home-based;
 - choice of location, ownership and rent;
-- seven uses of mobile money;
+- six uses of mobile money;
 - day-to-day finance from moneylenders, microfinance, banks or friends;
 - the source of the latest loan and whether it needed a guarantee;
 - contracts with customers and suppliers;
@@ -339,7 +339,7 @@ All informal pages sit under a new "Informal sector" menu, away from the formal 
    - Five panels: the owner, the business, money, infrastructure, registration.
    - Each figure carries its confidence interval and a flag when the effective sample is small.
 3. **Informal benchmarks.** One indicator across cities and surveys, as bars with confidence intervals and the survey year. Filters: region, income group, activity type, owner's gender and business size band.
-4. **Finance and mobile money.** Accounts, loans and applications, the reasons for not applying (Figure 3), sources of day-to-day finance, loan sources and guarantees, and the seven uses of mobile money.
+4. **Finance and mobile money.** Accounts, loans and applications, the reasons for not applying (Figure 3), sources of day-to-day finance, loan sources and guarantees, and the six uses of mobile money.
 5. **Why stay informal.** The reasons for not registering and the expected benefits of registering (asked in 13 surveys), prices against registered businesses, and bribes to stay in business.
 6. **Formal and informal side by side.**
    - The matched questions only, following the rules in Section 2.7.
