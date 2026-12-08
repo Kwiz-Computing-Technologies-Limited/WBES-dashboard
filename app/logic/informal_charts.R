@@ -227,9 +227,11 @@ informal_city_map <- function(tables, surveys) {
   popup <- sprintf("<b>%s</b><br>%s<br>%s interviews<br>About %s informal businesses",
                    city_label(c$city), c$survey_label, format(c$interviews, big.mark = ","),
                    format(round(c$est_businesses, -2), big.mark = ","))
+  # a fixed view: fitting to the markers inside a tab not yet shown left the circles undrawn
   addCircleMarkers(m, lng = c$lng, lat = c$lat, radius = radius, color = INFORMAL_COLOUR,
                    fillColor = INFORMAL_COLOUR, fillOpacity = 0.55, weight = 1, popup = popup,
-                   label = city_label(c$city), labelOptions = labelOptions(textsize = "12px"))
+                   label = city_label(c$city), labelOptions = labelOptions(textsize = "12px")) |>
+    setView(lng = 50, lat = 8, zoom = 2)
 }
 
 #' Headline figures over the surveys in view: the median of the surveys' own
