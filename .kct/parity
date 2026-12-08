@@ -1,0 +1,14 @@
+# .kct/parity: every CI job the host runs, and how it runs on our side (kct-lifecycle, D-090).
+# The PR gate is green only when the check command passed and every job below passed here (n/a counts).
+# One line per job:  <job>  check [what it covers] | local <command> | remote [step] | n/a <reason>
+# <job> is the job id, <workflow file stem>/<job id>, or a check name in double quotes. GitHub billing is never
+# a reason for n/a. Drafted by parity-init.sh on 2026-12-08 from .github/workflows: read every line before committing it.
+# The check command here: Rscript tests/testthat.R.
+
+# Claude Code Review (.github/workflows/claude-review.yml)
+# claude-review
+claude-review           n/a     AI review (anthropics/claude-code-action@v1), not a build or test of the code
+# claude-mention
+claude-mention          n/a     AI review (anthropics/claude-code-action@v1), not a build or test of the code
+# claude-security-review
+claude-security-review  n/a     AI review (anthropics/claude-code-security-review@main), not a build or test of the code
