@@ -8,7 +8,7 @@ box::use(
         actionButton, selectizeInput, sliderInput, uiOutput, renderUI, reactiveVal,
         getQueryString, parseQueryString, httpResponse, conditionalPanel, observe,
         invalidateLater],
-  shinyjs[useShinyjs, show, hide, hidden, runjs],
+  shinyjs[useShinyjs, show, hide, hidden, runjs, disable, enable],
   rlang[`%||%`],
   bslib[
     bs_theme, bs_add_rules, nav_panel, nav_spacer, nav_menu,
@@ -93,6 +93,11 @@ detect_mobile_from_ua <- function(request) {
                        "blackberry", "iemobile", "opera mini", "mobile")
   any(sapply(mobile_patterns, function(p) grepl(p, ua)))
 }
+
+# The informal-sector pages (the values of their nav_panels below)
+#' @export
+INFORMAL_PAGES <- c("informal_overview", "informal_city", "informal_finance",
+                    "informal_benchmarks", "informal_why", "formal_informal")
 
 # Desktop UI function (original page_navbar UI)
 desktop_ui <- function(kwiz_theme) {
@@ -287,6 +292,15 @@ desktop_ui <- function(kwiz_theme) {
 
         # Public data: how many firms a sector/size selection cannot include
         uiOutput("withheld_note"),
+
+        # On the informal pages Sector and Firm Size are greyed out (see the
+        # observer on input$wbes_page in the server)
+        hidden(tags$div(
+          id = "informal_filter_note", class = "small text-muted mt-2",
+          icon("info-circle"), " ",
+          "On the informal pages Region, Income Group and Survey Year apply. Sector and",
+          "Firm Size belong to the formal surveys and are greyed out here."
+        )),
 
         # Tab-specific filters placeholder
         tags$div(
@@ -1007,6 +1021,19 @@ ui <- function(request) {
   })
 
   # Reset all filters
+  # The informal pages use their own survey tables: Region, Income Group and
+  # Survey Year filter them; Sector and Firm Size have no meaning there and
+  # are greyed out while such a page is open (app/logic/informal_charts.R).
+  # The page comes from static/js/wbes-navbar.js (input$main_navbar stays
+  # empty: the tab links carry the older Bootstrap markup).
+  observeEvent(input$wbes_page, {
+    informal <- isTRUE(input$wbes_page %in% INFORMAL_PAGES)
+    for (id in c("global_sector_filter", "global_firm_size_filter")) {
+      if (informal) disable(id) else enable(id)
+    }
+    if (informal) show("informal_filter_note") else hide("informal_filter_note")
+  }, ignoreNULL = TRUE)
+
   observeEvent(input$reset_all_filters, {
     updateSelectInput(session, "global_region_filter", selected = "all")
     updateSelectInput(session, "global_sector_filter", selected = "all")
