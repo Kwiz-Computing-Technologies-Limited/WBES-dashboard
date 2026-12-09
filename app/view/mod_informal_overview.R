@@ -48,8 +48,9 @@ ui <- function(id) {
         "The World Bank's Informal Sector Enterprise Surveys interview unregistered businesses",
         "in named cities. Their figures describe those cities' informal businesses, not a",
         "country, and they are never added to or averaged with the formal Enterprise Surveys",
-        "on the other pages. The sidebar's Region and Income Group filters apply here;",
-        "its sector, firm size and year filters belong to the formal surveys.")
+        "on the other pages. The sidebar's Region, Income Group and Survey Year filters apply",
+        "here (Latest Year keeps each economy's most recent survey); Sector and Firm Size",
+        "belong to the formal surveys and are greyed out on these pages.")
     ))),
     fluidRow(class = "mb-4", column(12, uiOutput(ns("tiles")))),
     fluidRow(

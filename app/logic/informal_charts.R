@@ -34,7 +34,14 @@ informal_tables <- function(data) {
        estimates = as.data.frame(data$informal_estimates))
 }
 
-#' Surveys kept by the sidebar's region and income filters
+#' Surveys kept by the sidebar's Region, Income Group and Survey Year filters
+#'
+#' Region and Income Group keep the surveys of matching economies (a custom
+#' region by its country names). Survey Year works as on the formal pages:
+#' "latest" keeps each economy's most recent survey (so Lao PDR 2026, not 2019),
+#' and chosen years keep the surveys of those years. Sector and Firm Size belong
+#' to the formal surveys and are ignored here.
+#'
 #' @param tables informal_tables()
 #' @param filters The sidebar filters (NULL for none)
 #' @return The surveys table, filtered
@@ -47,6 +54,8 @@ informal_surveys_in_view <- function(tables, filters = NULL) {
   out <- apply_common_filters(s, region_value = filters$region, income_value = filters$income,
                               custom_regions = filters$custom_regions,
                               filter_by_region_fn = filter_by_region)
+  # the year last, and only with surveys left: "latest" is the newest per economy
+  if (nrow(out) > 0) out <- apply_common_filters(out, year_value = filters$year)
   as.data.frame(out)
 }
 
@@ -227,11 +236,28 @@ informal_city_map <- function(tables, surveys) {
   popup <- sprintf("<b>%s</b><br>%s<br>%s interviews<br>About %s informal businesses",
                    city_label(c$city), c$survey_label, format(c$interviews, big.mark = ","),
                    format(round(c$est_businesses, -2), big.mark = ","))
-  # a fixed view: fitting to the markers inside a tab not yet shown left the circles undrawn
+  # A plain view on the cities in view (fitting to the markers inside a tab not
+  # yet shown left the circles undrawn): the world when the surveys span it,
+  # closer when a filter leaves one region.
+  v <- informal_map_view(c$lng, c$lat)
   addCircleMarkers(m, lng = c$lng, lat = c$lat, radius = radius, color = INFORMAL_COLOUR,
                    fillColor = INFORMAL_COLOUR, fillOpacity = 0.55, weight = 1, popup = popup,
                    label = city_label(c$city), labelOptions = labelOptions(textsize = "12px")) |>
-    setView(lng = 50, lat = 8, zoom = 2)
+    setView(lng = v$lng, lat = v$lat, zoom = v$zoom)
+}
+
+#' Centre and zoom that show a set of points
+#'
+#' @param lng,lat Positions of the points
+#' @return list(lng, lat, zoom): the midpoint of the points and a zoom from 2
+#'   (the world) to 5 (one country), chosen so the points' span fits the map
+#' @export
+informal_map_view <- function(lng, lat) {
+  if (length(lng) == 0) return(list(lng = 50, lat = 8, zoom = 2))
+  span <- max(diff(range(lng)), 2 * diff(range(lat)), 1)
+  zoom <- min(5, max(2, floor(log2(288 / span))))
+  if (zoom == 2) return(list(lng = 50, lat = 8, zoom = 2))
+  list(lng = mean(range(lng)), lat = mean(range(lat)), zoom = zoom)
 }
 
 #' Headline figures over the surveys in view: the median of the surveys' own
