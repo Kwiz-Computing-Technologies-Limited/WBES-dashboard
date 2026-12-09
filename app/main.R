@@ -294,7 +294,7 @@ desktop_ui <- function(kwiz_theme) {
         uiOutput("withheld_note"),
 
         # On the informal pages Sector and Firm Size are greyed out (see the
-        # observer on input$main_navbar in the server)
+        # observer on input$wbes_page in the server)
         hidden(tags$div(
           id = "informal_filter_note", class = "small text-muted mt-2",
           icon("info-circle"), " ",
@@ -1024,8 +1024,10 @@ ui <- function(request) {
   # The informal pages use their own survey tables: Region, Income Group and
   # Survey Year filter them; Sector and Firm Size have no meaning there and
   # are greyed out while such a page is open (app/logic/informal_charts.R).
-  observeEvent(input$main_navbar, {
-    informal <- isTRUE(input$main_navbar %in% INFORMAL_PAGES)
+  # The page comes from static/js/wbes-navbar.js (input$main_navbar stays
+  # empty: the tab links carry the older Bootstrap markup).
+  observeEvent(input$wbes_page, {
+    informal <- isTRUE(input$wbes_page %in% INFORMAL_PAGES)
     for (id in c("global_sector_filter", "global_firm_size_filter")) {
       if (informal) disable(id) else enable(id)
     }
