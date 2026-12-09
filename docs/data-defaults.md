@@ -23,3 +23,19 @@ Jean approved the plan in `docs/informal-sector-review.md` on 8 December 2026: "
 | Newer questions | Questions marked B-READY by the World Bank (for example days to a loan decision, internet disruptions, water shortages for all firms) exist only in surveys from 2023 onwards; their captions say so and they have no earlier trend. |
 | Regional averages | Simple averages of each economy's latest figure, as the World Bank computes them (unchanged). |
 | Text encoding | Stata 14 and later files are read as UTF-8, earlier ones as latin1, so names such as Côte d'Ivoire and São Tomé and Príncipe read correctly. |
+
+## Phase 2: the informal sector
+
+| Default | Detail |
+|---|---|
+| Source | The World Bank's Informal Sector Enterprise Surveys combined raw database of 20 November 2026: 22 surveys, 21 economies, 78 cities, 2017 to 2026. Built on Modal next to the raw file (`scripts/build_informal.R`, `modal run deploy/modal/wbes_build.py --step informal`); only aggregate tables come back. |
+| Separate tables | `informal_surveys`, `informal_cities` and `informal_estimates` are their own tables. They never join, average or add to the formal country tables; the pages sit under their own "Informal Sector" menu. |
+| Weight | `wweak` (all refusals counted as informal), the World Bank's own choice since May 2025. Mozambique 2018 and Zimbabwe 2017 carry only `wmedian`, which they use. 21 interviews in Sao Tome and Principe 2026 have no weight and are left out. |
+| Geography | Each figure names a city, or "All surveyed cities" for a survey's cities together. No figure is presented as a country's. |
+| Uncertainty | Standard errors come from the survey design: strata within each city, clusters of blocks (`id_cluster`, or the block `id_square` where a survey has no clusters), Taylor linearisation, checked against R's survey package at every build. Every share has a 95% confidence interval. Zimbabwe 2017 has no block or cluster identifiers, so its intervals treat each interview as its own unit and are too narrow. |
+| Publishing | A figure needs at least 30 businesses that answered and an effective sample (after weighting) of at least 30; it is flagged "low precision" (pale bars) when the effective sample is below 50. |
+| Recoding | Answers 1 are yes and 2 no; "don't know", refusals and "not applicable" are missing. Shares conditional on a filter question say so: grid connection among businesses that need electricity, outages among those on the grid, water shortages among water users, mobile money uses among users, reasons among businesses that did not apply for a loan. |
+| Breakdowns | Activity (makes goods, resells, provides services), owner's gender, and size band (1, 2, 3 to 4, 5 or more people). The formal firm-size classes do not apply: almost every informal business is below the smallest formal class. |
+| Sidebar filters | Region and Income Group apply to the informal pages; Sector, Firm Size and Survey Year belong to the formal surveys. |
+| Headline tiles | The Overview's "typical survey" tiles are the median of the surveys' own figures (each survey's cities together), with the number of surveys that asked. |
+| Tests next to the data | `modal run deploy/modal/wbes_build.py --step tests` runs the full suite on Modal with the private firm table from the Volume, so a laptop short of memory need not. The PR gate still runs the suite on its own side before a hand-over. |

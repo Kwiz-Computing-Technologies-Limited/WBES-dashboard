@@ -25,7 +25,10 @@ PUBLIC_SUBDIR <- "public"
 # Small AGGREGATE tables committed to the repo and read as plain data frames.
 PARQUET_TABLES <- c(
   "latest", "country_panel", "country_sector", "country_size",
-  "country_region", "regional", "country_coordinates"
+  "country_region", "regional", "country_coordinates",
+  # Informal Sector Enterprise Surveys (scripts/build_informal.R): aggregates
+  # only, kept apart from the formal tables; absent in older builds
+  "informal_surveys", "informal_cities", "informal_estimates"
 )
 
 # Firm-level microdata is kept OUT of the (public) repo. At runtime it is read

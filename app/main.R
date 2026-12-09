@@ -34,6 +34,9 @@ box::use(
   app/view/mod_performance,
   app/view/mod_crime,
   app/view/mod_custom_analysis,
+  app/view/mod_informal_overview,
+  app/view/mod_informal_city,
+  app/view/mod_informal_finance,
   app/view/mod_data_quality,
   app/view/mod_about,
   app/view/mod_mobile_ui,
@@ -100,7 +103,8 @@ desktop_ui <- function(kwiz_theme) {
         height = "35px",
         style = "margin-right: 10px; vertical-align: middle;"
       ),
-      "Business Environment Benchmarking"
+      tags$span(class = "brand-full", "Business Environment Benchmarking"),
+      tags$span(class = "brand-short", "WBES")
     ),
     theme = kwiz_theme,
     fillable = TRUE,
@@ -115,11 +119,25 @@ desktop_ui <- function(kwiz_theme) {
       tags$style(HTML("
         .bslib-sidebar-layout { --bslib-sidebar-width: 280px; }
         .navbar .kct-name-full { display: none; }
+        .navbar .brand-short { display: none; }
         @media (max-width: 1599.98px) {
           .navbar .navbar-brand { font-size: 1rem; }
           .navbar .nav-link { padding-left: 0.45rem !important; padding-right: 0.45rem !important; }
         }
-        @media (min-width: 1700px) {
+        /* Room for the Informal Sector menu on one row: the menu icons go first,
+           then the long brand name gives way to 'WBES' */
+        @media (min-width: 992px) and (max-width: 1919.98px) {
+          .navbar .navbar-nav > li > a > i.fa-fw { display: none; }
+        }
+        @media (min-width: 992px) and (max-width: 1499.98px) {
+          .navbar .brand-full { display: none; }
+          .navbar .brand-short { display: inline; }
+        }
+        @media (min-width: 992px) and (max-width: 1199.98px) {
+          .navbar .navbar-nav > li > a { padding-left: 0.3rem !important; padding-right: 0.3rem !important;
+                                          font-size: 0.85rem; }
+        }
+        @media (min-width: 1920px) {
           .navbar .kct-name-full { display: inline; }
           .navbar .kct-name-short { display: none; }
         }
@@ -394,6 +412,30 @@ desktop_ui <- function(kwiz_theme) {
       )
     ),
 
+    # Informal Sector Menu: the World Bank's Informal Sector Enterprise Surveys,
+    # kept apart from the formal surveys on every other page
+    nav_menu(
+      title = "Informal Sector",
+      icon = icon("store"),
+      nav_panel(
+        title = "Overview",
+        value = "informal_overview",
+        icon = icon("store"),
+        mod_informal_overview$ui("informal_overview")
+      ),
+      nav_panel(
+        title = "City Profile",
+        value = "informal_city",
+        icon = icon("city"),
+        mod_informal_city$ui("informal_city")
+      ),
+      nav_panel(
+        title = "Finance and Mobile Money",
+        value = "informal_finance",
+        icon = icon("wallet"),
+        mod_informal_finance$ui("informal_finance")
+      )
+    ),
     nav_panel(
       title = "Custom Analysis",
       value = "custom_analysis",
@@ -1008,6 +1050,11 @@ ui <- function(request) {
   mod_workforce$server("workforce", wbes_data, global_filters)
   mod_performance$server("performance", wbes_data, global_filters)
   mod_crime$server("crime", wbes_data, global_filters)
+
+  # Informal sector (its own tables; the sidebar's region and income filters apply)
+  mod_informal_overview$server("informal_overview", wbes_data, global_filters)
+  mod_informal_city$server("informal_city", wbes_data, global_filters)
+  mod_informal_finance$server("informal_finance", wbes_data, global_filters)
 
   # Other modules
   mod_custom_analysis$server("custom_analysis", wbes_data, global_filters)
