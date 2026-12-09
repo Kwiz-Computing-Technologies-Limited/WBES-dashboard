@@ -44,6 +44,11 @@ ui <- function(id) {
               tags$li(tags$strong("Figures:"), paste(
                 " survey-weighted means, or medians where the World Bank publishes medians;",
                 "each needs at least 30 firms that answered")),
+              tags$li(tags$strong("Informal sector:"), paste(
+                " the World Bank's Informal Sector Enterprise Surveys (raw database of 20 November 2026):",
+                "64,190 weighted interviews with unregistered businesses in 78 cities of 21 economies,",
+                "2017 to 2026, shown on the Informal Sector pages and never combined with the formal",
+                "surveys")),
               tags$li(tags$strong("Frequency:"), " Rolling surveys, typically every 3-5 years per country")
             ),
             

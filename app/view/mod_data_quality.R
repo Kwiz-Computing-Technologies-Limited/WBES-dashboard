@@ -728,6 +728,38 @@ https://kwizresearch.com'
           )
         )
       )
+    ),
+
+    # Informal Sector Enterprise Surveys
+    fluidRow(
+      class = "mb-4",
+      column(12,
+        card(
+          card_header(icon("store"), "Informal Sector Surveys: Weights, Precision and Known Issues"),
+          card_body(
+            fillable = FALSE,
+            p("The informal pages use the World Bank's Informal Sector Enterprise Surveys raw database",
+              "(20 November 2026). Each figure is survey-weighted (wweak; wmedian for Mozambique 2018 and",
+              "Zimbabwe 2017), with design-based 95% intervals from strata within each city and clusters",
+              "of blocks. A figure needs at least 30 answers and an effective sample of 30; below 50 it",
+              "is marked low precision. Figures describe the surveyed cities, never a country, and are",
+              "never combined with the formal surveys."),
+            h5("Known issues in the World Bank's file"),
+            tags$ul(
+              tags$li("Yemen 2026 and Sao Tome and Principe 2026: the weak weight is below the median weight",
+                      "for most interviews, which the World Bank's documentation rules out. Figures use the",
+                      "weights as published; the question is with the World Bank."),
+              tags$li("Sao Tome and Principe 2026: 21 interviews carry no weight and are left out."),
+              tags$li("Zimbabwe 2017: no block or cluster identifiers, so its intervals treat each",
+                      "interview as its own unit and are too narrow."),
+              tags$li("Lao PDR: 5% of informal businesses had a bank account in 2019 and 81% in 2026, a",
+                      "jump to check against the country questionnaires before reading it as a trend.")
+            ),
+            h5("Surveyed cities and their effective samples"),
+            DTOutput(ns("informal_precision"))
+          )
+        )
+      )
     )
   )
 }
@@ -983,6 +1015,25 @@ server <- function(id, wbes_data, global_filters = NULL) {
     })
 
     # Variable dictionary
+    # Informal surveys: interviews and effective sample per city
+    output$informal_precision <- renderDT({
+      req(wbes_data())
+      cty <- wbes_data()$informal_cities
+      srv <- wbes_data()$informal_surveys
+      if (is.null(cty) || is.null(srv)) return(datatable(data.frame(Note = "Informal tables not loaded")))
+      d <- data.frame(
+        Survey = paste(srv$economy, srv$year)[match(cty$survey, srv$survey)],
+        City = cty$city_label,
+        Interviews = cty$interviews,
+        `Effective sample` = round(cty$n_eff),
+        Precision = ifelse(cty$n_eff < 30, "too few for most figures",
+                           ifelse(cty$n_eff < 50, "low", "adequate")),
+        check.names = FALSE
+      )
+      datatable(d[order(d[["Effective sample"]]), ], rownames = FALSE, fillContainer = FALSE,
+                options = list(pageLength = 10))
+    })
+
     output$variable_dictionary <- renderDT({
       dictionary <- data.frame(
         Variable = c("power_outages_per_month", "outage_duration_hrs",

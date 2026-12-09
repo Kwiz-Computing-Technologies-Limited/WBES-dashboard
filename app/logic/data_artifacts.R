@@ -28,7 +28,9 @@ PARQUET_TABLES <- c(
   "country_region", "regional", "country_coordinates",
   # Informal Sector Enterprise Surveys (scripts/build_informal.R): aggregates
   # only, kept apart from the formal tables; absent in older builds
-  "informal_surveys", "informal_cities", "informal_estimates"
+  "informal_surveys", "informal_cities", "informal_estimates",
+  # formal and informal side by side, matched questions only (formal_informal.R)
+  "informal_pairs"
 )
 
 # Firm-level microdata is kept OUT of the (public) repo. At runtime it is read
