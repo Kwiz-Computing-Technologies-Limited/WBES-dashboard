@@ -224,9 +224,17 @@ $gray-700: #495057;
 }
 
 // KPI Boxes (custom value boxes)
+// A tile is a size container: the figure and the label scale with the tile's own
+// width (cqw), and a large count switches to its compact form (1.62 M) when the
+// tile is narrow. A figure never wraps and never overflows; text values (a
+// region, an income group) may wrap. The full figure stays in the tooltip and
+// in .kpi-sr for screen readers. See app/logic/kpi_tiles.R.
 .kpi-box {
+  container: kpi-tile / inline-size;
+  min-width: 0;
+  overflow-wrap: break-word;
   background: linear-gradient(135deg, lighten($primary, 50%) 0%, lighten($primary, 48%) 100%);
-  padding: 1.5rem;
+  padding: 1.25rem 0.75rem;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   text-align: center;
@@ -239,18 +247,20 @@ $gray-700: #495057;
   }
 
   .kpi-value {
-    font-size: 2rem;
+    font-size: clamp(0.8rem, 13cqw, 2rem);
+    line-height: 1.2;
     font-weight: 700;
     color: $primary;
     margin-bottom: 0.5rem;
   }
 
   .kpi-label {
-    font-size: 0.85rem;
+    font-size: clamp(0.6rem, 6.5cqw, 0.85rem);
     font-weight: 500;
     color: darken($primary, 10%);
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.3px;
+    overflow-wrap: anywhere;
   }
 
   &.kpi-box-coral {
@@ -281,6 +291,88 @@ $gray-700: #495057;
     background: linear-gradient(135deg, lighten($danger, 40%) 0%, lighten($danger, 38%) 100%);
     .kpi-value { color: darken($danger, 5%); }
     .kpi-label { color: darken($danger, 10%); }
+  }
+}
+
+// The figure of a tile (and of a phone-view KPI card): full and compact forms
+.kpi-number { white-space: nowrap; }
+.kpi-compact { display: none; }
+.kpi-sr {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+@container kpi-tile (max-width: 10rem) {
+  .kpi-full { display: none; }
+  .kpi-compact { display: inline; }
+}
+
+// bslib gives the page's main area a 576px minimum width while the filter
+// sidebar is open, so from 576 to about 860px wide (a phone on its side, a small
+// tablet) the page scrolled sideways and pushed the last tiles off the screen.
+// The main area takes the room that is left instead, and its rows wrap.
+.bslib-sidebar-layout { --bslib-page-main-min-width: 0px; }
+
+// A row of tiles is a size container too, so its tiles wrap on the row's own
+// width (the sidebar and the page padding included), not the window's: six
+// tiles to a line become three, then two; four become two.
+.row:has(> * > .kpi-box),
+.row:has(> * > .shiny-html-output > .kpi-box) {
+  container: kpi-row / inline-size;
+  --bs-gutter-y: 0.75rem;
+}
+
+@container kpi-row (max-width: 880px) {
+  .col-sm-2:has(> .kpi-box),
+  .col-sm-2:has(> .shiny-html-output > .kpi-box) {
+    flex: 0 0 auto;
+    width: 33.33333%;
+  }
+}
+
+@container kpi-row (max-width: 640px) {
+  .col-sm-3:has(> .kpi-box),
+  .col-sm-3:has(> .shiny-html-output > .kpi-box) {
+    flex: 0 0 auto;
+    width: 50%;
+  }
+}
+
+@container kpi-row (max-width: 480px) {
+  .col-sm-2:has(> .kpi-box),
+  .col-sm-2:has(> .shiny-html-output > .kpi-box),
+  .col-sm-6:has(> .kpi-box),
+  .col-sm-6:has(> .shiny-html-output > .kpi-box) {
+    flex: 0 0 auto;
+    width: 50%;
+  }
+}
+
+// Phone view (Framework7) KPI cards: two to a line, the figure sized to the card
+.kpi-grid-mobile {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kpi-mobile {
+  container: kpi-tile / inline-size;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: break-word;
+
+  .kpi-mobile-value {
+    font-size: clamp(1rem, 18cqw, 2rem);
+    line-height: 1.2;
+    font-weight: 700;
+    margin: 0 0 0.25rem;
   }
 }
 
@@ -342,12 +434,7 @@ $gray-700: #495057;
 @media (max-width: 768px) {
   .page-header h2 { font-size: 1.25rem; }
 
-  .kpi-box {
-    padding: 1rem;
-
-    .kpi-value { font-size: 1.5rem; }
-    .kpi-label { font-size: 0.75rem; }
-  }
+  .kpi-box { padding: 0.9rem 0.5rem; }
 }
 
 @media print {

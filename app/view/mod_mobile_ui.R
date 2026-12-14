@@ -18,6 +18,7 @@ box::use(
   scales[rescale],
   utils[head],
   MASS[fitdistr],
+  app/logic/kpi_tiles[kpi_figure],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/chart_utils[create_chart_caption],
@@ -68,7 +69,7 @@ ui <- function(id) {
             strong = TRUE,
             inset = TRUE,
             tags$div(
-              style = "display: grid; grid-template-columns: 1fr 1fr; gap: 10px;",
+              class = "kpi-grid-mobile",
               uiOutput(ns("kpi_countries_mobile")),
               uiOutput(ns("kpi_firms_mobile")),
               uiOutput(ns("kpi_years_mobile")),
@@ -523,8 +524,8 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
       f7Card(
         title = "Countries",
         tags$div(
-          style = "text-align: center;",
-          tags$h1(n_countries, style = "color: #1B6B5F; margin: 0;"),
+          class = "kpi-mobile",
+          kpi_figure(n_countries, class = "kpi-mobile-value", style = "color: #1B6B5F;"),
           tags$p("Economies covered", style = "color: #666; margin: 0;")
         )
       )
@@ -532,12 +533,12 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
 
     output$kpi_firms_mobile <- renderUI({
       req(wbes_data())
-      n_firms <- format(nrow(wbes_data()$processed), big.mark = ",")
+      n_firms <- nrow(wbes_data()$processed)
       f7Card(
         title = "Firms",
         tags$div(
-          style = "text-align: center;",
-          tags$h1(n_firms, style = "color: #F49B7A; margin: 0;"),
+          class = "kpi-mobile",
+          kpi_figure(n_firms, class = "kpi-mobile-value", style = "color: #F49B7A;"),
           tags$p("Firms surveyed", style = "color: #666; margin: 0;")
         )
       )
@@ -546,12 +547,12 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
     output$kpi_years_mobile <- renderUI({
       req(wbes_data())
       years <- wbes_data()$years
-      year_range <- paste(min(years), "-", max(years))
+      year_range <- paste0(min(years), "-", max(years))
       f7Card(
         title = "Years",
         tags$div(
-          style = "text-align: center;",
-          tags$h1(year_range, style = "color: #2E7D32; margin: 0; font-size: 1.5rem;"),
+          class = "kpi-mobile",
+          kpi_figure(year_range, class = "kpi-mobile-value", style = "color: #2E7D32;"),
           tags$p("Survey period", style = "color: #666; margin: 0;")
         )
       )
@@ -563,8 +564,8 @@ server <- function(id, wbes_data, global_filters, wb_prefetched_data = NULL) {
       f7Card(
         title = "Indicators",
         tags$div(
-          style = "text-align: center;",
-          tags$h1(paste0(n_indicators, "+"), style = "color: #17a2b8; margin: 0;"),
+          class = "kpi-mobile",
+          kpi_figure(paste0(n_indicators, "+"), class = "kpi-mobile-value", style = "color: #17a2b8;"),
           tags$p("Business metrics", style = "color: #666; margin: 0;")
         )
       )

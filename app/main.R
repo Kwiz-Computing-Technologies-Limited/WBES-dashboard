@@ -723,6 +723,10 @@ ui <- function(request) {
           window.history.replaceState({}, '', url);
           // Trigger Shiny input update
           Shiny.setInputValue('current_ui_mode', mode, {priority: 'event'});
+          // Shiny holds back the outputs of a hidden view; a 'shown' event makes
+          // it look again, so the view just shown renders now.
+          $(document.getElementById(mode === 'mobile' ? 'mobile_container' : 'desktop_container'))
+            .trigger('shown');
         };
       ", if (initial_mobile) "mobile" else "desktop")))
     ),

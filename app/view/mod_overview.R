@@ -17,6 +17,7 @@ box::use(
  scales[rescale],
  utils[write.csv],
  MASS[fitdistr],
+ app/logic/kpi_tiles[kpi_figure],
  app/logic/shared_filters[apply_common_filters],
  app/logic/custom_regions[filter_by_region],
  app/logic/country_data[country_values, with_coordinates],
@@ -334,17 +335,9 @@ server <- function(id, wbes_data, global_filters = NULL, root_session = NULL) {
      req(filtered_data())
      # Sum actual sample_size to get total firms surveyed
      n_firms <- sum(filtered_data()$sample_size, na.rm = TRUE)
-     # Format with K or M suffix
-     firms_label <- if (n_firms >= 1000000) {
-       paste0(round(n_firms / 1000000, 1), "M")
-     } else if (n_firms >= 1000) {
-       paste0(round(n_firms / 1000, 1), "K")
-     } else {
-       format(n_firms, big.mark = ",")
-     }
      tags$div(
        class = "kpi-box kpi-box-info",
-       tags$div(class = "kpi-value", firms_label),
+       kpi_figure(n_firms),
        tags$div(class = "kpi-label", "Firms Surveyed")
      )
    })
