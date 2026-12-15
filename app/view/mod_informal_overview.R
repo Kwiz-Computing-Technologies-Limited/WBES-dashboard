@@ -16,7 +16,8 @@ box::use(
   app/logic/informal_data[INFORMAL_INDICATORS],
   app/logic/kpi_tiles[kpi_figure],
   app/logic/informal_charts[informal_tables, informal_surveys_in_view, informal_survey_bars,
-                            informal_city_map, informal_headline]
+                            informal_city_map, informal_headline],
+  app/logic/view_figures[informal_coverage]
 )
 
 chart_with_download <- function(ns, output_id, height = "400px", title = NULL,
@@ -126,18 +127,20 @@ server <- function(id, wbes_data, global_filters = NULL) {
                            kpi_figure(value),
                            tags$div(class = "kpi-label", label)))
       }
+      # The same coverage figures the phone view gives (app/logic/view_figures.R)
+      cov <- informal_coverage(s, tables()$cities)
       head <- lapply(HEADLINES, function(i) informal_headline(tables(), s, i))
       lab <- c(one_person = "One person working", home_based = "Run from home",
                female_owner = "Owner is a woman", bank_account = "Bank account",
                mobile_money = "Mobile money", has_loan = "Has a loan")
       tagList(
         fluidRow(
-          tile(nrow(s), "Surveys in view"),
-          tile(length(unique(s$iso3)), "Economies", "kpi-box-coral"),
-          tile(sum(s$cities), "City surveys", "kpi-box-warning"),
-          tile(sum(s$interviews), "Interviews", "kpi-box-success"),
-          tile(round(sum(s$est_businesses), -3), "Estimated businesses"),
-          tile(round(stats::median(s$year)), "Median survey year", "kpi-box-coral")
+          tile(cov$surveys, "Surveys in view"),
+          tile(cov$economies, "Economies", "kpi-box-coral"),
+          tile(cov$city_surveys, "City surveys", "kpi-box-warning"),
+          tile(cov$interviews, "Interviews", "kpi-box-success"),
+          tile(cov$businesses, "Estimated businesses"),
+          tile(cov$median_year, "Median survey year", "kpi-box-coral")
         ),
         tags$p(class = "text-muted small mt-3 mb-1",
                "Typical survey (the median of the surveys in view, each its cities combined):"),

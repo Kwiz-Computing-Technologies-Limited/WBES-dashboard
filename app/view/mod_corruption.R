@@ -14,6 +14,7 @@ box::use(
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
+  app/logic/view_figures[domain_figures, shown],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/survey_charts[gifts_chart, empty_chart]
@@ -293,10 +294,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
 
     output$kpi_bribery <- renderUI({
       req(filtered())
-      val <- round(mean(filtered()$IC.FRM.BRIB.ZS, na.rm = TRUE), 1)
+      val <- domain_figures(filtered())$bribery
       div(class = "card bg-warning text-dark h-100",
         div(class = "card-body text-center",
-          h2(paste0(val, "%")),
+          h2(shown(val, "%")),
           p("Bribery Incidence Rate")))
     })
 

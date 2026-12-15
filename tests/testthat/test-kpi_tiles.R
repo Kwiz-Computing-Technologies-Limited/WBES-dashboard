@@ -85,7 +85,7 @@ test_that("every value tile is built with kpi_figure where it shows a count", {
               "mod_sector_profile.R", "mod_regional_profile.R", "mod_size_profile.R",
               "mod_mobile_ui.R")) {
     src <- view(f)
-    expect_match(src, "app/logic/kpi_tiles[kpi_figure]", fixed = TRUE, info = f)
+    expect_match(src, "app/logic/kpi_tiles[kpi_figure", fixed = TRUE, info = f)
     expect_false(grepl('class = "kpi-value", format(', src, fixed = TRUE), info = f)
   }
 })

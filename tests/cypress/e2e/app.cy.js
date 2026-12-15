@@ -40,8 +40,8 @@ describe('WBES Dashboard', () => {
     
     it('should display KPI cards', () => {
       cy.get('.card').should('have.length.at.least', 4);
-      cy.contains('Countries').should('be.visible');
-      cy.contains('Firms Surveyed').should('be.visible');
+      cy.contains('Economies in view').should('be.visible');
+      cy.contains('Firms surveyed in view').should('be.visible');
     });
 
     it('should display the world map', () => {
