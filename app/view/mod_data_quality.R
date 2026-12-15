@@ -741,8 +741,8 @@ https://kwizresearch.com'
             p("The informal pages use the World Bank's Informal Sector Enterprise Surveys raw database",
               "(20 November 2026). Each figure is survey-weighted (wweak; wmedian for Mozambique 2018 and",
               "Zimbabwe 2017), with design-based 95% intervals from strata within each city and clusters",
-              "of blocks. A figure needs at least 30 answers and an effective sample of 30; below 50 it",
-              "is marked low precision. Figures describe the surveyed cities, never a country, and are",
+              "of blocks. Every figure is shown, however few businesses answered; with an effective",
+              "sample below 50 it is marked low precision. Figures describe the surveyed cities, never a country, and are",
               "never combined with the formal surveys."),
             h5("Known issues in the World Bank's file"),
             tags$ul(
@@ -1026,8 +1026,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
         City = cty$city_label,
         Interviews = cty$interviews,
         `Effective sample` = round(cty$n_eff),
-        Precision = ifelse(cty$n_eff < 30, "too few for most figures",
-                           ifelse(cty$n_eff < 50, "low", "adequate")),
+        Precision = ifelse(cty$n_eff < 50, "low", "adequate"),
         check.names = FALSE
       )
       datatable(d[order(d[["Effective sample"]]), ], rownames = FALSE, fillContainer = FALSE,

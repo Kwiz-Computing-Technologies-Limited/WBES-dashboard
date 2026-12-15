@@ -12,7 +12,7 @@ box::use(
 )
 
 # Aggregated public data (WBES_DATA_MODE=aggregated) replaces firms with
-# group-average stand-ins marked by a `cell_id` column (data_artifacts.R). They
+# group-average cells marked by a `cell_id` column (data_artifacts.R). They
 # reproduce group means but carry no firm-level spread or covariance, so any
 # test run on them would report significance the data cannot support.
 CELL_ROWS_NOTE <- paste(
@@ -22,7 +22,7 @@ CELL_ROWS_NOTE <- paste(
 
 #' Are these rows aggregated-cell stand-ins rather than real observations?
 #' @param data Data frame
-#' @return TRUE when `data` is expanded cells (see data_artifacts::expand_cells)
+#' @return TRUE when `data` is cell rows (see data_artifacts::aggregated_rows)
 #' @export
 is_cell_expanded <- function(data) {
   is.data.frame(data) && "cell_id" %in% names(data)

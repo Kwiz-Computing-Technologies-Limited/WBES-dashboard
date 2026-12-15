@@ -11,16 +11,16 @@
 # indicator, in each mode, beside the value its definition gives, worked out
 # here from the firm rows:
 #   - firm mode: survey-weighted means (medians where the World Bank publishes
-#     medians) from at least 30 firms that answered;
-#   - aggregated mode: the same means over the answers the public data publishes
-#     (firms in groups of fewer than 5 left out, answers given by fewer than 5
-#     firms of a group blanked), and each median equal to the firm data's where
-#     a published table holds the firms in view, N/A elsewhere.
+#     medians) over the firms that answered, however few; blank only when none
+#     did;
+#   - aggregated mode: the same means (the public data keeps every firm and
+#     every answer: nothing is suppressed), and each median equal to the firm
+#     data's where a published table holds the firms in view, N/A elsewhere.
 # ("economies" is how many economies in view have the figure, firm/aggregated.)
-# Each gap between the modes is then "suppression" (the public data's rules
-# explain it), "median N/A" (not in the public data for those filters), or
-# "DIFFERENT" (another statistic: a fault). It also says whether the app shows
-# the note that explains the gap. Then it runs the live parity tests.
+# The only gap allowed between the modes is "median N/A" (not in the public
+# data for those filters), with the note saying why. "SUPPRESSED" (a figure
+# blank though firms answered) and "DIFFERENT" (another statistic) are faults.
+# Then it runs the live parity tests.
 # Prints counts and averages over many firms only, never a firm.
 #
 # Usage (from project root, on Modal: modal run deploy/modal/wbes_build.py --step figures)
@@ -33,11 +33,9 @@ box::use(
   app/logic/view_figures[DEFAULT_FILTERS, headline_figures, dataset_figures, view_data],
   app/logic/country_data[firm_rows, year_choice],
   app/logic/firm_aggregates[weighted_median, firm_weights, indicator_columns],
-  app/logic/indicator_methods[MEDIAN_COLUMNS, min_respondents],
-  app/logic/public_data[pool_firms, CELL_KEYS]
+  app/logic/indicator_methods[MEDIAN_COLUMNS]
 )
 
-MIN_CELL <- 5L
 f <- function(...) utils::modifyList(DEFAULT_FILTERS, list(...))
 SETS <- list(
   defaults = f(), region_AFR = f(region = "AFR"), income_Low = f(income = "Low"),
@@ -63,28 +61,6 @@ from_table <- function(f) {
   plain && mode %in% c("latest", "years")
 }
 
-# The answers the public data publishes, as firm rows (written out here, apart
-# from the app's own code, as an independent check)
-published <- function(firms) {
-  kept <- pool_firms(firms, MIN_CELL)$kept
-  key <- do.call(paste, c(lapply(kept[c(CELL_KEYS, "pooled")], function(v) {
-    ifelse(is.na(v), "\001", as.character(v))
-  }), sep = "\r"))
-  w_all <- firm_weights(kept)
-  for (col in indicator_columns(kept)) {
-    if (col %in% MEDIAN_COLUMNS) { kept[[col]] <- NA_real_; next }
-    x <- suppressWarnings(as.numeric(kept[[col]]))
-    w <- w_all
-    if (paste0(col, "__w") %in% names(kept)) {
-      w <- suppressWarnings(as.numeric(kept[[paste0(col, "__w")]])); w[is.na(w)] <- 0
-    }
-    ok <- !is.na(x) & w > 0
-    n <- stats::ave(as.integer(ok), key, FUN = sum)
-    kept[[col]][ok & n < MIN_CELL] <- NA
-  }
-  kept
-}
-
 # Each economy's figures by definition over firm rows, then their average over
 # the economies in view, with the headline counts
 by_definition <- function(rows, f, cols) {
@@ -103,7 +79,7 @@ by_definition <- function(rows, f, cols) {
     med <- col %in% MEDIAN_COLUMNS
     vals[[col]] <- vapply(groups, function(i) {
       ok <- !is.na(x[i]) & w[i] > 0
-      if (sum(ok) < min_respondents()) return(NA_real_)
+      if (!any(ok)) return(NA_real_)
       if (med) weighted_median(x[i][ok], w[i][ok]) else sum(x[i][ok] * w[i][ok]) / sum(w[i][ok])
     }, numeric(1), USE.NAMES = FALSE)
   }
@@ -125,10 +101,8 @@ load_mode <- function(mode) {
 firm <- load_mode("firm")
 agg <- load_mode("aggregated")
 stopifnot(identical(firm$firm_data_mode, "firm"), identical(agg$firm_data_mode, "aggregated"))
-pub <- published(firm$processed)
-cat(sprintf("firm rows %s; published firm rows %s; aggregated stand-in rows %s\n",
-            format(nrow(firm$processed), big.mark = ","), format(nrow(pub), big.mark = ","),
-            format(nrow(agg$processed), big.mark = ",")))
+cat(sprintf("firm rows %s; aggregated stand-in rows %s\n",
+            format(nrow(firm$processed), big.mark = ","), format(nrow(agg$processed), big.mark = ",")))
 for (m in list(firm, agg)) {
   ds <- dataset_figures(m)
   cat(sprintf("data set (%s): %d economies, %d surveys, %s firms, %s-%s, %d indicators\n", m$firm_data_mode,
@@ -143,13 +117,10 @@ for (k in names(SETS)) {
   cv_f <- view_data(firm, fs)
   cv_a <- view_data(agg, fs)
   ef <- by_definition(firm$processed, fs, cols)
-  ea <- by_definition(pub, fs, cols)
+  ea <- ef   # nothing suppressed: the public data's means are the firm data's
   tbl <- from_table(fs)
   notes <- if (has("mode_notes")) vf$mode_notes(agg, fs) else character(0)
-  noted <- function(kind) {
-    if (kind == "median") any(grepl("medians", notes)) else
-      if (kind == "suppression") any(grepl("fewer than", notes)) else TRUE
-  }
+  noted <- function() any(grepl("medians", notes))
   hf <- headline_figures(firm, fs, cv_f)
   ha <- headline_figures(agg, fs, cv_a)
   ind_count <- function(vals) sum(vapply(names(vals), function(c) !grepl("^IC[.]FRM[.]", c) && any(!is.na(vals[[c]])), logical(1)))
@@ -188,9 +159,10 @@ for (k in names(SETS)) {
     fv <- r[[2]]; av <- r[[3]]; fd <- r[[4]]; ad <- r[[5]]; med <- r[[6]]
     f_ok <- same(fv, fd); a_ok <- same(av, ad)
     verdict <- if (same(av, fv)) "same" else if (!a_ok) "DIFFERENT" else
-      if (med && (is.na(av) || r[[1]] == "indicators with data")) "median N/A" else "suppression"
-    kind <- if (verdict == "median N/A") "median" else if (verdict == "suppression") "suppression" else "none"
-    if (verdict %in% c("median N/A", "suppression")) verdict <- paste0(verdict, if (noted(kind)) ", noted" else ", NO NOTE")
+      if (med && (is.na(av) || r[[1]] == "indicators with data")) "median N/A" else "SUPPRESSED"
+    if (verdict == "median N/A") verdict <- paste0(verdict, if (noted()) ", noted" else ", NO NOTE")
+    # a figure some economy has in firm mode is shown for as many economies in public mode
+    if (length(r) >= 8 && !med && r[[7]] != r[[8]]) verdict <- paste(verdict, "| SUPPRESSED ECONOMIES")
     if (!f_ok) verdict <- paste(verdict, "| FIRM NOT BY DEFINITION")
     tally[[length(tally) + 1]] <- data.frame(set = k, figure = r[[1]], verdict = verdict)
     if (!startsWith(r[[1]], "~") || !grepl("^same", verdict)) {
@@ -203,7 +175,7 @@ for (k in names(SETS)) {
 tally <- do.call(rbind, tally)
 cat("\n== summary: figures by verdict (every indicator's average and the headline figures, all filter sets) ==\n")
 print(table(tally$verdict))
-bad <- sum(grepl("DIFFERENT|NO NOTE|NOT BY DEFINITION", tally$verdict))
+bad <- sum(grepl("DIFFERENT|SUPPRESSED|NO NOTE|NOT BY DEFINITION", tally$verdict))
 cat(sprintf("figures with a fault: %d of %d\n", bad, nrow(tally)))
 
 # The parity tests on this data (both modes)

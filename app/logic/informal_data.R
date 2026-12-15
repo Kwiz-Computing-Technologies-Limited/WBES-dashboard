@@ -15,9 +15,10 @@
 # - uncertainty: standard errors from the design, strata within each city and
 #   clusters of blocks (id_cluster, or the block, id_square, where a survey has
 #   no clusters), by Taylor linearisation;
-# - publishing: a figure needs at least 30 businesses that answered and an
-#   effective sample (after weighting) of at least 30; it is flagged "low
-#   precision" when the effective sample is below 50.
+# - publishing: every figure is shown, however few businesses answered (Jean,
+#   15 Dec 2026, replacing the earlier minimum of 30 answers and an effective
+#   sample of 30); it is flagged "low precision" when the effective sample
+#   (after weighting) is below 50.
 #
 # The build (scripts/build_informal.R, run on Modal next to the raw data)
 # writes only the resulting aggregate tables.
@@ -31,12 +32,6 @@ box::use(
 #' @export
 ALL_CITIES <- "All surveyed cities"
 
-#' Smallest number of businesses that answered behind a published figure
-#' @export
-INFORMAL_MIN_N <- 30L
-#' Smallest effective sample behind a published figure
-#' @export
-INFORMAL_MIN_NEFF <- 30L
 #' Effective sample below which a figure is flagged as imprecise
 #' @export
 INFORMAL_LOW_NEFF <- 50L
@@ -338,15 +333,15 @@ design_estimate <- function(y, w, stratum, psu) {
   list(est = est, se = sqrt(var), n = n, n_eff = W^2 / sum(w^2))
 }
 
-#' Whether a figure may be published, and its flag
+#' A figure's precision flag (every figure is published)
 #'
-#' @param n Businesses that answered
+#' @param n Businesses that answered (kept for the callers; the flag rests on
+#'   the effective sample)
 #' @param n_eff Effective sample size
-#' @return "suppressed", "low precision" or "ok"
+#' @return "low precision" or "ok"
 #' @export
 informal_status <- function(n, n_eff) {
-  ifelse(n < INFORMAL_MIN_N | n_eff < INFORMAL_MIN_NEFF, "suppressed",
-         ifelse(n_eff < INFORMAL_LOW_NEFF, "low precision", "ok"))
+  ifelse(n_eff < INFORMAL_LOW_NEFF, "low precision", "ok")
 }
 
 #' Every indicator, for every survey and city, overall and by group
@@ -356,8 +351,8 @@ informal_status <- function(n, n_eff) {
 #' @param groups Named list of grouping vectors (one value per interview), for
 #'   breakdowns; "all" is always included
 #' @return Long data frame: survey, city, group_type, group, indicator, est, se,
-#'   ci_lo, ci_hi, n, n_eff, status. Suppressed figures keep their counts and
-#'   have est, se and the interval blank.
+#'   ci_lo, ci_hi, n, n_eff, status. Every figure is kept, however few
+#'   businesses answered.
 #' @export
 informal_estimates <- function(ind, des, groups = list()) {
   groups <- c(list(all = rep("All businesses", nrow(ind))), groups)
@@ -395,9 +390,6 @@ informal_estimates <- function(ind, des, groups = list()) {
   out$ci_hi <- ifelse(is.na(out$se), NA_real_, out$est + 1.96 * out$se)
   out$ci_lo[pct] <- pmax(0, out$ci_lo[pct]); out$ci_hi[pct] <- pmin(100, out$ci_hi[pct])
   out$status <- informal_status(out$n, out$n_eff)
-  hide <- out$status == "suppressed"
-  out$est[hide] <- NA_real_; out$se[hide] <- NA_real_
-  out$ci_lo[hide] <- NA_real_; out$ci_hi[hide] <- NA_real_
   out$n <- as.integer(out$n)
   out[, c("survey", "city", "group_type", "group", "indicator", "est", "se", "ci_lo", "ci_hi",
           "n", "n_eff", "status")]

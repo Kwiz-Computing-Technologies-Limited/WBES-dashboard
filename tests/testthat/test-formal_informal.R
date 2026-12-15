@@ -53,15 +53,17 @@ test_that("national and same-city comparisons, with the formal survey closest in
   expect_true(is.na(p$formal_small_est[p$scope == "same city"]))   # small firms only nationally
 })
 
-test_that("surveys more than two years apart are not shown, nor thin formal figures", {
+test_that("surveys more than two years apart are not shown; thin formal figures are", {
   far <- formal_matched_values(formal_firms(60, 2026))
   s <- data.frame(survey = "Peru2022", iso3 = "PER", year = 2022L)
   p <- build_pairs(inf(), s, far, design_estimate, informal_status)
   expect_false(any(p$shown))
+  # no minimum count: a formal figure from 20 firms is shown (Jean, 15 Dec 2026)
   thin <- formal_matched_values(formal_firms(20, 2023))
   p2 <- build_pairs(inf(), s, thin, design_estimate, informal_status)
-  expect_true(all(is.na(p2$formal_est)))
-  expect_false(any(p2$shown))
+  national <- p2$scope == "national" & p2$question == "bank_account"
+  expect_equal(p2$formal_est[national], 75)
+  expect_true(all(p2$shown[national]))
 })
 
 test_that("the committed comparison table keeps the two populations apart", {
@@ -70,8 +72,9 @@ test_that("the committed comparison table keeps the two populations apart", {
   p <- arrow::read_parquet(path)
   expect_true(all(p$question %in% MATCHED_QUESTIONS$informal))
   expect_true(all(abs(p$years_apart[p$shown]) <= MAX_YEARS_APART))
-  expect_true(all(p$formal_n[p$shown] >= 30))
-  expect_true(all(p$informal_n[p$shown] >= 30))
+  # nothing withheld for a small count: a shown pair rests on at least one answer each
+  expect_true(all(p$formal_n[p$shown] >= 1))
+  expect_true(all(p$informal_n[p$shown] >= 1))
   # no column adds, averages or ranks the two together
   expect_false(any(grepl("total|combined|pooled|average|rank", names(p))))
   expect_true(all(p$scope %in% c("national", "same city")))

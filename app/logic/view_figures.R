@@ -15,27 +15,22 @@
 # - Indicators: the indicators with a figure for at least one economy in view
 #   (each counted once: the World Bank code columns repeat named ones).
 #
-# The two data modes compute every figure the same way. Where the public
-# (aggregated) data cannot give the same number, mode_notes() says why, in one
-# line each, under the headline figures of both views, under the desktop
-# sidebar's filters (every page) and on the phone's Domains and Filters tabs:
-# - it leaves out firms in groups of fewer than 5 and blanks answers given by
-#   fewer than 5 firms of a group, so counts and averages can differ, most for
-#   questions few firms answer;
-# - a sector or size breakdown leaves out the firms whose sector or size it
-#   withholds (with how many);
-# - medians need each firm's answer: they come from the published tables, so a
-#   view worked out from the cells (a sector or size filter, All Years) shows
-#   them as N/A.
+# The two data modes compute every figure the same way, from every firm, with
+# nothing left out or blanked. The public (aggregated) data holds group
+# averages, not firms, so the one thing it cannot give is a median for a view
+# no published table holds; mode_notes() says so, under the headline figures of
+# both views, under the desktop sidebar's filters (every page) and on the
+# phone's Domains and Filters tabs: medians need each firm's answer, so a view
+# worked out from the cells (a sector or size filter, All Years) shows them as
+# N/A.
 
 box::use(
   stats[na.omit, sd, median, var, ks.test],
   MASS[fitdistr],
-  app/logic/country_data[country_values, with_coordinates, year_choice, view_table, firm_rows],
+  app/logic/country_data[country_values, with_coordinates, year_choice, view_table],
   app/logic/firm_aggregates[indicator_columns],
-  app/logic/data_artifacts[is_aggregated, withheld_note],
+  app/logic/data_artifacts[is_aggregated],
   app/logic/indicator_methods[MEDIAN_COLUMNS],
-  app/logic/public_data[MIN_CELL],
   app/logic/shared_filters[get_filter_choices],
   app/logic/custom_regions[get_region_choices],
   app/logic/custom_sectors[get_sector_choices]
@@ -159,20 +154,14 @@ view_scope <- function(filters = NULL) {
   paste0("Figures for the filters set, from ", surveys, ".")
 }
 
-#' The public data's one-line note on what it leaves out
-#' @export
-PUBLIC_DATA_NOTE <- paste0(
-  "Public data: firms in groups of fewer than ", MIN_CELL, " are left out, and an answer given ",
-  "by fewer than ", MIN_CELL, " firms of a group is blanked, so counts and averages can differ ",
-  "from the full survey data, most for questions few firms answer."
-)
-
 #' The public data's one-line note on medians it cannot show
 #' @export
 MEDIAN_NOTE <- paste(
   "Public data: medians (outage duration, outage losses, days to a water or internet",
-  "connection) need each firm's answer, so with these filters they show as N/A; they are",
-  "shown for each economy's latest survey or chosen survey years, with no sector or size filter."
+  "connection) show as N/A with these filters. A median needs each firm's answer, and the",
+  "public data holds group averages, from which a median cannot be worked out. They are shown",
+  "for each economy's latest survey or chosen survey years, with no sector or size filter,",
+  "from tables published with the data."
 )
 
 #' Whether the medians (outage duration, ...) have figures for these filters
@@ -192,11 +181,11 @@ medians_available <- function(data, filters = NULL, group = NULL) {
   !is.null(tbl) && !is.null(data[[tbl]])
 }
 
-#' Why the figures for these filters can differ from the full survey data
+#' Why a figure for these filters is not available
 #'
-#' Empty with the firm data. With the public (aggregated) data: what it leaves
-#' out (always), the firms a sector or size filter leaves out (with how many),
-#' and, where it applies, that medians are not available.
+#' Empty with the firm data. With the public (aggregated) data, which gives
+#' every mean and count exactly as the firm data does: that medians are not
+#' available, where no published table holds them.
 #'
 #' @param data The app data list
 #' @param filters The filters
@@ -204,13 +193,7 @@ medians_available <- function(data, filters = NULL, group = NULL) {
 #' @export
 mode_notes <- function(data, filters = NULL) {
   if (is.null(data) || !is_aggregated(data)) return(character(0))
-  f <- or_default(filters)
-  active <- function(x) !is.null(x) && length(x) > 0 && !all(x %in% c("all", "", NA))
-  dims <- c(if (active(f$sector)) "sector", if (active(f$firm_size)) "firm_size")
-  withheld <- if (length(dims)) {
-    withheld_note(firm_rows(data, utils::modifyList(f, list(sector = "all", firm_size = "all"))), dims)
-  }
-  c(PUBLIC_DATA_NOTE, withheld, if (!medians_available(data, f)) MEDIAN_NOTE)
+  if (medians_available(data, or_default(filters))) character(0) else MEDIAN_NOTE
 }
 
 #' The headline figures, as both views show them

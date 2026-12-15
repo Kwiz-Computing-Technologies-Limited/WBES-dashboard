@@ -291,7 +291,7 @@ desktop_ui <- function(kwiz_theme) {
           )
         ),
 
-        # Public data: what it leaves out, for the filters set (mode_notes())
+        # Public data: medians not available for the filters set (mode_notes())
         uiOutput("data_notes"),
 
         # On the informal pages Sector and Firm Size are greyed out (see the

@@ -10,7 +10,6 @@
 # session) and logs a prominent warning telling you to run the build script.
 
 box::use(
-  arrow[read_parquet],
   here[here],
   logger[log_info, log_warn],
   stats[setNames],
@@ -20,10 +19,13 @@ box::use(
 )
 
 ARTIFACT_SUBDIR <- "processed"
-# Disclosure-controlled public set written by scripts/build_public_cells.R.
+# Public set (cells of the firm table) written by scripts/build_public_cells.R.
 PUBLIC_SUBDIR <- "public"
 
-# Small AGGREGATE tables committed to the repo and read as plain data frames.
+# Small AGGREGATE tables committed to the repo (as .parquet) and read as plain
+# data frames. A public deploy bundle (scripts/public_bundle.R) ships each as
+# .rds instead, R's own format, so the app does not load arrow there: arrow's
+# library alone takes about 120 MB of a 1 GB host.
 PARQUET_TABLES <- c(
   "latest", "country_panel", "country_sector", "country_size",
   "country_region", "regional", "country_coordinates",
@@ -49,50 +51,25 @@ PROCESSED_FILE_ENV <- "WBES_PROCESSED_FILE"
 # "aggregated" makes the app run on processed_cells.parquet only (public deploys).
 DATA_MODE_ENV <- "WBES_DATA_MODE"
 
-#' Expand aggregated cells back into one row per firm
+#' The aggregated mode's stand-in for the firm table: one row per cell
 #'
-#' Cells come from scripts/build_public_cells.R: `<col>` is the survey-weighted
-#' mean over the firms that answered, `<col>__n` how many did and `<col>__w`
-#' the sum of their survey weights. Each cell becomes n_firms rows in which the
-#' first `<col>__n` hold the mean and the rest are NA, and `<col>__w` gives each
-#' of those rows an equal share of the cell's weight for that indicator. So the
-#' weighted means firm_aggregates$group_means() takes at cell granularity or
-#' coarser reproduce the firm-level weighted means exactly. Firm-level spread is
-#' not recoverable from this table.
+#' Cells come from scripts/build_public_cells.R: their keys (economy, survey
+#' year, region, income group, sector, size, ownership), `n_firms` (the firms
+#' in the cell), and for every indicator `<col>` (the survey-weighted mean over
+#' the firms that answered), `<col>__n` (how many answered) and `<col>__w` (the
+#' sum of their survey weights). firm_aggregates$group_means() weights each
+#' cell's mean by `<col>__w` and counts `n_firms`, so every mean and count it
+#' takes at cell granularity or coarser equals the firm-level one. The cells
+#' are kept as they are, one row each, rather than expanded into a row per
+#' firm, which took more memory than a 1 GB public host has.
 #'
-#' Every row keeps its cell's `cell_id`. That column is what marks the rows as
+#' Every row carries `cell_id`. That column is what marks the rows as
 #' stand-ins rather than firms: it survives filtering and disappears as soon as
 #' the rows are summarised, which is exactly when inference becomes legitimate
 #' again (see stat_utils::is_cell_expanded()).
 #'
-#' @param cells Data frame read from processed_cells.parquet
-#' @return Data frame with one row per (retained) firm
-#' @export
-expand_cells <- function(cells) {
-  cells$cell_id <- seq_len(nrow(cells))
-  count_cols <- grep("__n$", names(cells), value = TRUE)
-  row_cell <- rep(seq_len(nrow(cells)), cells$n_firms)
-  pos <- sequence(cells$n_firms)
-  out <- cells[row_cell, setdiff(names(cells), c(count_cols, "n_firms")), drop = FALSE]
-  for (cc in count_cols) {
-    col <- sub("__n$", "", cc)
-    answered <- pos <= cells[[cc]][row_cell]
-    out[[col]][!answered] <- NA
-    wc <- paste0(col, "__w")
-    if (wc %in% names(cells)) {
-      share <- cells[[wc]][row_cell] / cells[[cc]][row_cell]
-      out[[wc]] <- ifelse(answered, share, NA_real_)
-    }
-  }
-  rownames(out) <- NULL
-  out
-}
-
-#' The aggregated mode's stand-in rows
-#'
-#' The expanded cells (expand_cells(), with current column names), with every
-#' median the data has as a blank column. Cells hold means, and a median cannot
-#' be rebuilt from means, so the cells leave the medians out
+#' Every median the data has is a blank column. Cells hold means, and a median
+#' cannot be rebuilt from means, so the cells leave the medians out
 #' (public_data$build_public_set(); cells from older builds carried their means,
 #' which are blanked here): a figure the app works out from these rows shows a
 #' median as not available, never a mean in its place.
@@ -100,10 +77,11 @@ expand_cells <- function(cells) {
 #' @param cells Data frame read from processed_cells.parquet
 #' @param latest The latest table loaded with the cells (its columns say which
 #'   medians the data has)
-#' @return Data frame with one row per (retained) firm
+#' @return Data frame with one row per cell
 #' @export
 aggregated_rows <- function(cells, latest = NULL) {
-  rows <- fix_legacy_columns(expand_cells(cells))
+  rows <- fix_legacy_columns(as.data.frame(cells))
+  rows$cell_id <- seq_len(nrow(rows))
   for (col in intersect(MEDIAN_COLUMNS, union(names(latest), names(rows)))) {
     rows[[col]] <- rep(NA_real_, nrow(rows))
   }
@@ -221,6 +199,33 @@ artifact_dir <- function(data_path = here("data")) {
   file.path(data_path, ARTIFACT_SUBDIR)
 }
 
+#' Is a data table present, as .rds or .parquet?
+#' @param dir Directory
+#' @param name Table name, without extension
+#' @return TRUE or FALSE
+#' @export
+table_exists <- function(dir, name) {
+  any(file.exists(file.path(dir, paste0(name, c(".rds", ".parquet")))))
+}
+
+#' Read a data table: its .rds copy when there is one, else the .parquet file
+#'
+#' Both hold the same data frame: a public deploy bundle writes the .rds from
+#' the .parquet (scripts/public_bundle.R), so the app reads it without loading
+#' arrow. arrow is loaded only when a .parquet file is read.
+#'
+#' @param dir Directory
+#' @param name Table name, without extension
+#' @return Data frame, or NULL when neither file exists
+#' @export
+read_table <- function(dir, name) {
+  rds <- file.path(dir, paste0(name, ".rds"))
+  if (file.exists(rds)) return(readRDS(rds))
+  parquet <- file.path(dir, paste0(name, ".parquet"))
+  if (file.exists(parquet)) return(arrow::read_parquet(parquet, as_data_frame = TRUE))
+  NULL
+}
+
 #' Are the precomputed artifacts present?
 #'
 #' @param data_path Base data directory
@@ -228,8 +233,7 @@ artifact_dir <- function(data_path = here("data")) {
 #' @export
 artifacts_available <- function(data_path = here("data")) {
   dir <- artifact_dir(data_path)
-  file.exists(file.path(dir, "meta.rds")) &&
-    file.exists(file.path(dir, "latest.parquet"))
+  file.exists(file.path(dir, "meta.rds")) && table_exists(dir, "latest")
 }
 
 #' Is this app data the public aggregated stand-in for the firm table?
@@ -238,53 +242,10 @@ artifacts_available <- function(data_path = here("data")) {
 #' lists carry real firm rows and may have no mode set at all.
 #'
 #' @param data The app data list
-#' @return TRUE when `data$processed` is expanded cells, not firms
+#' @return TRUE when `data$processed` is cell rows, not firms
 #' @export
 is_aggregated <- function(data) {
   identical(data$firm_data_mode, "aggregated")
-}
-
-# The pooling stage from which each breakdown is withheld (build_public_cells.R).
-WITHHELD_FROM_STAGE <- c(sector = 1L, firm_size = 2L, female_ownership = 3L)
-
-#' How many firms a breakdown by `dimension` leaves out
-#'
-#' In the aggregated data, firms from groups too small to publish keep their
-#' country and year but have their sector (then size, then ownership) blanked.
-#' Filtering or grouping on that dimension drops them, so the figure shown is
-#' for the firms that could be attributed. This counts the ones that could not.
-#'
-#' @param rows Expanded cell rows (the app's `processed` in aggregated mode)
-#' @param dimension One of "sector", "firm_size", "female_ownership"
-#' @return Number of rows withheld from that breakdown (0 for real firm rows)
-#' @export
-withheld_firms <- function(rows, dimension) {
-  stage <- WITHHELD_FROM_STAGE[[dimension]]
-  if (is.null(rows) || !"pooled" %in% names(rows)) return(0L)
-  sum(rows$pooled >= stage, na.rm = TRUE)
-}
-
-#' A sentence saying how many firms a breakdown leaves out, or NULL if none
-#'
-#' @param rows Expanded cell rows in scope, before the breakdown's own filter
-#' @param dimensions Breakdown dimensions in play ("sector", "firm_size",
-#'   "female_ownership"); a firm is left out if any of them is withheld for it
-#' @return A character scalar, or NULL when nothing is withheld
-#' @export
-withheld_note <- function(rows, dimensions) {
-  dimensions <- intersect(dimensions, names(WITHHELD_FROM_STAGE))
-  if (length(dimensions) == 0 || is.null(rows) || nrow(rows) == 0) return(NULL)
-  # A lower stage withholds fewer attributes, so the most-detailed dimension decides.
-  lowest <- names(which.min(WITHHELD_FROM_STAGE[dimensions]))
-  n_out <- withheld_firms(rows, lowest)
-  if (n_out == 0) return(NULL)
-  labels <- c(sector = "sector", firm_size = "firm size", female_ownership = "ownership")
-  by <- paste(labels[dimensions], collapse = " or ")
-  sprintf(paste(
-    "Public data: %s of %s firms here (%.1f%%) are in groups too small to publish",
-    "by %s, so figures broken down by %s leave them out."),
-    format(n_out, big.mark = ","), format(nrow(rows), big.mark = ","),
-    100 * n_out / nrow(rows), by, by)
 }
 
 #' Rename columns that older builds named for something they do not measure
@@ -335,23 +296,22 @@ load_precomputed <- function(data_path = here("data")) {
     return(NULL)
   }
 
-  # Public mode reads the disclosure-controlled set that build_public_cells.R
-  # writes to data/public/ (every table rebuilt from the published cells), so a
+  # Public mode reads the set that build_public_cells.R writes to data/public/
+  # (the cells, and every table rebuilt from them), so a
   # local run shows exactly what the public deploy does. A deploy bundle ships
   # that set as data/processed/ itself.
   aggregated_only <- identical(Sys.getenv(DATA_MODE_ENV), "aggregated")
   public <- file.path(data_path, PUBLIC_SUBDIR)
-  use_public <- aggregated_only && file.exists(file.path(public, "processed_cells.parquet"))
+  use_public <- aggregated_only && table_exists(public, "processed_cells")
   log_info(sprintf("Loading precomputed artifacts from data/%s/ ...",
                    if (use_public) PUBLIC_SUBDIR else ARTIFACT_SUBDIR))
 
   result <- readRDS(file.path(dir, "meta.rds"))
 
   for (tbl in PARQUET_TABLES) {
-    path <- file.path(if (use_public) public else dir, paste0(tbl, ".parquet"))
-    if (!file.exists(path)) path <- file.path(dir, paste0(tbl, ".parquet"))
-    if (file.exists(path)) {
-      result[[tbl]] <- fix_legacy_columns(read_parquet(path, as_data_frame = TRUE))
+    src <- if (use_public && table_exists(public, tbl)) public else dir
+    if (table_exists(src, tbl)) {
+      result[[tbl]] <- fix_legacy_columns(read_table(src, tbl))
       log_info(sprintf("  loaded %s (%d rows)", tbl, nrow(result[[tbl]])))
     } else {
       result[[tbl]] <- NULL
@@ -363,13 +323,15 @@ load_precomputed <- function(data_path = here("data")) {
   # cells instead, which are also the fallback when the microdata is unavailable.
   result$firm_data_mode <- "none"
   processed_path <- if (aggregated_only) NULL else resolve_processed_path(data_path)
-  cells_path <- file.path(if (use_public) public else dir, "processed_cells.parquet")
+  cells_dir <- if (use_public) public else dir
   if (!is.null(processed_path)) {
-    result$processed <- fix_legacy_columns(read_parquet(processed_path, as_data_frame = TRUE))
+    result$processed <- fix_legacy_columns(
+      arrow::read_parquet(processed_path, as_data_frame = TRUE)
+    )
     result$firm_data_mode <- "firm"
     log_info(sprintf("  loaded processed (%d rows)", nrow(result$processed)))
-  } else if (file.exists(cells_path)) {
-    result$processed <- aggregated_rows(read_parquet(cells_path, as_data_frame = TRUE),
+  } else if (table_exists(cells_dir, "processed_cells")) {
+    result$processed <- aggregated_rows(read_table(cells_dir, "processed_cells"),
                                         result$latest)
     result$firm_data_mode <- "aggregated"
     log_info(sprintf("  loaded processed from aggregated cells (%d rows)", nrow(result$processed)))

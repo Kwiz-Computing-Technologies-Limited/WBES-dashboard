@@ -87,16 +87,16 @@ formal_matched_values <- function(f) {
 #' @param f Formal firm rows, after formal_matched_values()
 #' @param estimate design_estimate() (passed in to keep this module light)
 #' @param status informal_status()
-#' @param min_n Fewest formal respondents a formal figure may rest on
 #' @return Long data frame, one row per survey, place and matched question
 #' @export
-build_pairs <- function(inf_est, inf_surveys, f, estimate, status, min_n = 30L) {
+build_pairs <- function(inf_est, inf_surveys, f, estimate, status) {
   f$iso3 <- substr(as.character(f$wbcode), 1, 3)
   f$year <- as.integer(f$year)
   rows <- list()
   formal_fig <- function(g, v) {
     r <- estimate(g[[v]], g$wt, paste(g$wbcode, g$strata), as.character(g$idstd))
-    ok <- r$n >= min_n
+    # every formal figure is shown, however few firms answered; blank only when none did
+    ok <- r$n > 0
     list(est = if (ok) r$est else NA_real_, lo = if (ok) max(0, r$est - 1.96 * r$se) else NA_real_,
          hi = if (ok) min(100, r$est + 1.96 * r$se) else NA_real_, n = r$n)
   }

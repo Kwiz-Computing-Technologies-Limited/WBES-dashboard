@@ -1,24 +1,18 @@
 # tests/testthat/test-public_weighted.R
 # The public aggregated mode (WBES_DATA_MODE=aggregated) shows the same
 # survey-weighted, latest-survey figures as the firm-level mode: its cells carry
-# weighted means and weight sums, the expanded stand-in rows carry a weight per
-# indicator, and the published tables are built like the firm-level ones. Where
-# disclosure control publishes every answering firm, a country's figure for a
-# survey year is the firm-level figure to rounding; elsewhere it leaves out only
-# the withheld answers.
+# weighted means and weight sums, the app weights each cell's mean by them,
+# and the published tables are built like the firm-level ones. As
+# every firm and every answer is published (nothing suppressed), every
+# country's figure for every survey year is the firm-level figure to rounding.
 
 options(box.path = here::here())
 
-# Made-up countries with a handful of firms: the 30-respondent minimum
-# (app/logic/indicator_methods.R) is lowered to 1 for this file.
-withr::local_options(wbes.min_respondents = 1L)
-
 box::use(
   testthat[test_that, expect_equal, expect_true, expect_lt, expect_gt, skip_if_not],
-  app/logic/public_data[pool_firms, collapse_cells, suppress_small_items, aggregate_cells,
-                        build_public_tables],
+  app/logic/public_data[collapse_cells, aggregate_cells, build_public_tables],
   app/logic/firm_aggregates[build_country_tables, group_means, latest_survey_rows],
-  app/logic/data_artifacts[expand_cells, fix_legacy_columns]
+  app/logic/data_artifacts[aggregated_rows, fix_legacy_columns]
 )
 
 # Two countries; A surveyed in 2015 and 2020, B in 2019. Unequal weights, so a
@@ -43,14 +37,11 @@ firms <- function() {
   )
 }
 
-build_cells <- function(f, min_cell) {
-  suppress_small_items(collapse_cells(pool_firms(f, min_cell)$kept, c("outages", "credit")),
-                       min_cell)
-}
+build_cells <- function(f) collapse_cells(f, c("outages", "credit"))
 
 test_that("cells hold weighted means, respondent counts and weight sums", {
   f <- firms()
-  cells <- build_cells(f, 1)
+  cells <- build_cells(f)
   a20 <- f[f$country == "A" & f$year == 2020 & f$sector == "Food" &
              f$firm_size == "small(<20)" & f$female_ownership, ]
   cell <- cells[cells$country == "A" & cells$year == 2020 & cells$sector == "Food" &
@@ -62,9 +53,9 @@ test_that("cells hold weighted means, respondent counts and weight sums", {
   expect_equal(cell$outages__w, sum(a20$sample_weight[ok]))
 })
 
-test_that("with every firm published, the aggregated mode reproduces the firm-level tables", {
+test_that("the aggregated mode reproduces the firm-level tables", {
   f <- firms()
-  cells <- build_cells(f, 1)
+  cells <- build_cells(f)
   expected <- build_country_tables(f, c("outages", "credit"))
   public <- build_public_tables(cells, expected)
   for (tbl in c("latest", "country_panel", "country_size", "country_sector")) {
@@ -75,8 +66,8 @@ test_that("with every firm published, the aggregated mode reproduces the firm-le
     expect_lt(max(abs(m$outages.x - m$outages.y), na.rm = TRUE), 1e-9)
     expect_lt(max(abs(m$credit.x - m$credit.y), na.rm = TRUE), 1e-9)
   }
-  # the expanded stand-in rows give the same weighted means, at any grouping
-  rows <- expand_cells(cells)
+  # the cell rows give the same weighted means and counts, at any grouping
+  rows <- aggregated_rows(cells)
   for (by in list("country", c("country", "year"), c("country", "sector"), "firm_size")) {
     firm_level <- group_means(latest_survey_rows(f), by, c("outages", "credit"))
     from_cells <- group_means(latest_survey_rows(rows), by, c("outages", "credit"))
@@ -84,6 +75,7 @@ test_that("with every firm published, the aggregated mode reproduces the firm-le
     expect_equal(nrow(m), nrow(firm_level))
     expect_lt(max(abs(m$outages.x - m$outages.y)), 1e-9)
     expect_lt(max(abs(m$credit.x - m$credit.y)), 1e-9)
+    expect_equal(m$sample_size.x, m$sample_size.y)
   }
   # and the cells' own aggregation agrees
   agg <- aggregate_cells(cells, c("country", "year"))
@@ -93,7 +85,7 @@ test_that("with every firm published, the aggregated mode reproduces the firm-le
 
 test_that("weights matter: the published figure is not the plain mean", {
   f <- firms()
-  public <- build_public_tables(build_cells(f, 1), build_country_tables(f, "outages"))
+  public <- build_public_tables(build_cells(f), build_country_tables(f, "outages"))
   b <- f[f$country == "B" & !is.na(f$outages), ]
   expect_equal(public$latest$outages[public$latest$country == "B"],
                sum(b$outages * b$sample_weight) / sum(b$sample_weight))
@@ -102,32 +94,31 @@ test_that("weights matter: the published figure is not the plain mean", {
 
 processed_path <- here::here("data/processed/processed.parquet")
 
-test_that("on the survey data, aggregated and firm-level country figures match per year", {
+test_that("on the survey data, aggregated and firm-level country figures match for every year", {
   skip_if_not(file.exists(processed_path), "processed.parquet (git-ignored) not present")
   all_firms <- fix_legacy_columns(arrow::read_parquet(processed_path))
   some <- c("Kenya", "Uganda", "Colombia", "Bangladesh", "Albania", "Egypt, Arab Rep.")
   f <- all_firms[all_firms$country %in% some, , drop = FALSE]
   cols <- c("power_outages_per_month", "firms_with_credit_line_pct", "bribery_incidence_pct",
             "capacity_utilization_pct", "finance_obstacle_pct")
-  cells <- suppress_small_items(
-    collapse_cells(pool_firms(f, 5)$kept, cols), 5
-  )
-  rows <- expand_cells(cells)
+  cells <- collapse_cells(f, cols)
+  rows <- aggregated_rows(cells)
+  expect_equal(sum(rows$n_firms), nrow(f))   # every firm
   firm_level <- group_means(f, c("country", "year"), cols)
   from_cells <- group_means(rows, c("country", "year"), cols)
   compared <- 0
   for (col in cols) {
     # firms that answered, by country and year, at firm level and in the cells
     n_firm <- tapply(!is.na(f[[col]]), paste(f$country, f$year), sum)
-    n_cell <- tapply(!is.na(rows[[col]]), paste(rows$country, rows$year), sum)
+    n_cell <- tapply(rows[[paste0(col, "__n")]], paste(rows$country, rows$year), sum)
     m <- merge(firm_level[, c("country", "year", col)], from_cells[, c("country", "year", col)],
                by = c("country", "year"))
     key <- paste(m$country, m$year)
-    complete <- n_firm[key] == n_cell[key] & n_firm[key] > 0
-    expect_lt(max(abs(m[[paste0(col, ".x")]] - m[[paste0(col, ".y")]])[complete]), 1e-6)
-    compared <- compared + sum(complete)
-    # where answers were withheld, the figure still rests on the published firms
-    expect_true(all(n_cell[key] <= n_firm[key]))
+    # every answer is published, so every country and year compares
+    expect_equal(unname(n_cell[key]), unname(n_firm[key]))
+    expect_equal(is.na(m[[paste0(col, ".x")]]), is.na(m[[paste0(col, ".y")]]))
+    expect_lt(max(abs(m[[paste0(col, ".x")]] - m[[paste0(col, ".y")]]), na.rm = TRUE), 1e-6)
+    compared <- compared + sum(!is.na(m[[paste0(col, ".x")]]))
   }
   expect_gt(compared, 10)
 })

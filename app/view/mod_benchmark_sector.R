@@ -22,7 +22,6 @@ box::use(
                         generate_chart_id],
   app/logic/stat_utils[anova_with_tukey, format_anova_results, calculate_correlation_matrix, format_correlation_table,
                        is_cell_expanded, cell_rows_notice],
-  app/logic/data_artifacts[withheld_note],
   app/logic/country_data[country_values, firm_rows, with_coordinates],
 )
 
@@ -133,8 +132,7 @@ ui <- function(id) {
           class = "page-header mb-4",
           h2(icon("industry"), "Cross-Sector Benchmarking", class = "text-primary-teal"),
           p(class = "lead text-muted",
-            "Compare business environment indicators across economic sectors by domain"),
-          uiOutput(ns("withheld_note"))
+            "Compare business environment indicators across economic sectors by domain")
         )
       )
     ),
@@ -613,18 +611,6 @@ ui <- function(id) {
 #' @export
 server <- function(id, wbes_data, global_filters = NULL) {
   moduleServer(id, function(input, output, session) {
-
-    # Public data: the sector comparison cannot include firms whose sector was
-    # withheld (groups under 5 firms); say how many are left out.
-    output$withheld_note <- renderUI({
-      filters <- if (!is.null(global_filters)) global_filters() else NULL
-      if (!is.null(filters)) filters$sector <- "all"
-      d <- firm_rows(wbes_data(), filters)
-      if (!is_cell_expanded(d)) return(NULL)
-      note <- withheld_note(d, "sector")
-      if (is.null(note)) return(NULL)
-      tags$p(class = "text-muted small", icon("info-circle"), " ", note)
-    })
 
     # Country values per sector (EXCEPT the sector filter: every sector is
     # compared). Each row is one country's firms in one sector, survey-weighted,

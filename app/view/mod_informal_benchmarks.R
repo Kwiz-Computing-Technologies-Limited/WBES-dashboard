@@ -73,8 +73,8 @@ ui <- function(id) {
           ns, "bench", height = "900px", title = "Cities and Surveys Compared",
           description = paste(
             "Each bar is a surveyed city (or a survey's cities together) for the figure and group",
-            "picked, highest at the top, with its 95% confidence interval. Bars are missing where",
-            "fewer than 30 businesses answered or the survey did not ask."
+            "picked, highest at the top, with its 95% confidence interval; pale bars rest on a small",
+            "effective sample. Bars are missing where the survey did not ask."
           )
         ))
       ))

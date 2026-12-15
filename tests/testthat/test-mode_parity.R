@@ -1,19 +1,19 @@
 # tests/testthat/test-mode_parity.R
 # The firm data and the public (aggregated) data give every figure by the same
-# definition, and where the public data cannot give the same number the app
-# says why (helper-mode_parity.R). Made-up firms (helper-view_parity.R), with:
+# definition, nothing suppressed in either, and where the public data cannot
+# give a median the app says why (helper-mode_parity.R). Made-up firms
+# (helper-view_parity.R), with:
 # - outage duration and days to an internet connection, which the World Bank
 #   publishes as medians, skewed so that their mean is not their median;
 # - an indicator only about 17 firms a survey answer (Manufacturing, Large),
-#   under the 30-respondent minimum in each survey but over it in All Years;
-# - an economy of 3 firms, too few for the public data to publish.
+#   which the old 30-respondent minimum blanked;
+# - an economy of 3 firms, which the old public data left out.
 
 options(box.path = here::here())
 
 box::use(
   testthat[test_that, expect_true, expect_false, expect_gt, expect_equal, expect_match],
   app/logic/indicator_methods[MEDIAN_COLUMNS],
-  app/logic/public_data[MIN_CELL],
   app/logic/country_data[firm_rows],
   app/logic/view_figures[view_data, domain_figures, mode_notes, medians_available, MEDIAN_NOTE]
 )
@@ -72,35 +72,39 @@ test_that("a median is never replaced by a mean: the firm data's median, or N/A 
   expect_true(MEDIAN_NOTE %in% mode_notes(m$aggregated, s))
 })
 
-test_that("the public tables keep the 30-respondent minimum", {
+test_that("nothing is suppressed: few answers, a 3-firm economy and one-firm groups are shown", {
   m <- made_up_modes()
   for (mode in c("firm", "aggregated")) {
     d <- m[[mode]]
-    # about 17 answers a survey: blank for each economy's latest survey ...
-    expect_true(all(is.na(view_data(d, filters())$loan_rejection_rate_pct)), info = mode)
-    expect_true(all(is.na(d$country_panel$loan_rejection_rate_pct)), info = mode)
-    expect_true(all(is.na(d$country_sector$loan_rejection_rate_pct)), info = mode)
+    # about 17 answers a survey: shown for each economy's latest survey and in the tables
+    v <- view_data(d, filters())
+    expect_gt(sum(!is.na(v$loan_rejection_rate_pct)), 0)
+    expect_gt(sum(!is.na(d$country_panel$loan_rejection_rate_pct)), 0)
+    expect_gt(sum(!is.na(d$country_sector$loan_rejection_rate_pct)), 0)
+    # the 3-firm economy is in view, in the tables and in the counts
+    expect_true("Zubrowka" %in% v$country, info = mode)
+    expect_true("Zubrowka" %in% d$latest$country, info = mode)
+    expect_equal(d$latest$sample_size[d$latest$country == "Zubrowka"], 3L, info = mode)
   }
-  # ... and shown where two surveys pooled reach 30 (All Years)
-  pooled <- view_data(m$firm, filters(year = "all"))
-  expect_gt(sum(!is.na(pooled$loan_rejection_rate_pct)), 0)
+  # the public data holds every firm, each group however small
+  rows <- firm_rows(m$aggregated, filters(year = "all"))
+  expect_equal(sum(rows$n_firms), nrow(m$firm$processed))
+  expect_true(any(rows$n_firms == 1))
+  expect_false("pooled" %in% names(rows))
+  expect_equal(sum(view_data(m$aggregated, filters())$sample_size),
+               sum(view_data(m$firm, filters())$sample_size))
 })
 
-test_that("the public data's notes say what it leaves out, in both views alike", {
+test_that("the public data's only note is on medians, in both views alike", {
   m <- made_up_modes()
   s <- filters(sector = "Manufacturing")
-  notes <- mode_notes(m$aggregated, s)
-  expect_match(notes[1], paste0("fewer than ", MIN_CELL))
-  # firms whose sector the public data withholds: counted in the sector note
-  rows <- firm_rows(m$aggregated, filters())
-  withheld <- sum(rows$pooled >= 1)
-  expect_gt(withheld, 0)
-  expect_match(notes[2], paste0("^Public data: ", format(withheld, big.mark = ","), " of "))
-  expect_match(notes[2], "too small to publish by sector")
-  expect_equal(notes[3], MEDIAN_NOTE)
+  expect_equal(mode_notes(m$aggregated, s), MEDIAN_NOTE)
+  expect_match(MEDIAN_NOTE, "group averages")
+  expect_false(grepl("fewer than|left out|withh|too small", MEDIAN_NOTE))
+  expect_equal(mode_notes(m$aggregated, filters()), character(0))
   expect_equal(mode_notes(m$firm, s), character(0))
   for (case in c("defaults", "sector", "all_years")) {
     v <- expect_same_view(m$aggregated, FILTER_SETS[[case]], "Borduria", paste("aggregated", case))
-    expect_true(grepl("Public data:", v$desktop$scope, fixed = TRUE), info = case)
+    expect_equal(grepl("Public data:", v$desktop$scope, fixed = TRUE), case != "defaults", info = case)
   }
 })

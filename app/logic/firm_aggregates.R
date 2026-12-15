@@ -12,32 +12,31 @@
 # a combination no table holds (a sector and a size, a sector in given years)
 # compute it here from the firm rows.
 #
-# Two rules from app/logic/indicator_methods.R apply to every figure:
-# - an indicator the World Bank publishes as a median (outage duration, outage
-#   losses, days to a water or internet connection) is a survey-weighted median,
-#   not a mean;
-# - a figure needs at least MIN_RESPONDENTS firms that answered (30), or it is
-#   left blank.
+# An indicator the World Bank publishes as a median (outage duration, outage
+# losses, days to a water or internet connection) is a survey-weighted median,
+# not a mean (app/logic/indicator_methods.R). Every figure is shown however few
+# firms answered; it is blank only when none did.
 
 box::use(
   stats[complete.cases],
-  app/logic/indicator_methods[indicator_statistic, min_respondents]
+  app/logic/indicator_methods[indicator_statistic]
 )
 
 # Columns that describe a country rather than measure it.
 COUNTRY_ATTRIBUTES <- c("country_code", "region", "income")
 # Columns that are never averaged.
 NOT_INDICATORS <- c("year", "sample_weight", "sample_size", "lat", "lng", "pooled",
-                    "cell_id", "female_ownership")
+                    "cell_id", "n_firms", "female_ownership")
 
 #' Indicator columns of a firm table: every numeric column that is not a key
-#' (nor a per-indicator weight column, `<col>__w`, of the public cell rows)
+#' (nor a per-indicator weight or count column, `<col>__w` or `<col>__n`, of
+#' the public cell rows)
 #' @param rows Firm rows
 #' @return Character vector of column names
 #' @export
 indicator_columns <- function(rows) {
   numeric <- names(rows)[vapply(rows, is.numeric, logical(1))]
-  setdiff(numeric[!grepl("__w$", numeric)], NOT_INDICATORS)
+  setdiff(numeric[!grepl("__[wn]$", numeric)], NOT_INDICATORS)
 }
 
 #' Rows from each country's latest survey
@@ -112,29 +111,27 @@ weighted_median <- function(x, w) {
 #' counts the group's firms. `carry` columns describe the group (a country's
 #' region, income group or survey year) and take their first non-missing value.
 #'
-#' Rows of the public aggregated stand-in (data_artifacts$expand_cells()) carry
-#' a weight per indicator, `<col>__w`: each answering row holds its cell's
-#' survey weight for that indicator, shared over the cell's respondents, so the
-#' result equals the firm-level weighted mean of the firms the cells publish.
-#' Firm rows may carry `<col>__w` too: the follow-up weight of the 2023
+#' Rows of the public aggregated stand-in (data_artifacts$aggregated_rows(),
+#' marked by `cell_id`) are cells, not firms: each holds a mean over the firms
+#' that answered, weighted here by `<col>__w` (the sum of their survey weights;
+#' by `<col>__n`, how many answered, for plain means), and `sample_size` adds
+#' up their `n_firms`. So the result equals the firm-level one. Firm rows may
+#' carry `<col>__w` too: the follow-up weight of the 2023
 #' follow-up surveys for the questions they collected (wbes_data.R).
 #'
 #' Columns the method table marks "median" get the survey-weighted median of
 #' the group's firms instead of the mean. Cells hold means, not firms, so on
 #' the aggregated stand-in (rows with `cell_id`) those columns are left blank.
-#' Every figure needs at least `min_n` respondents.
+#' A figure is blank only when no firm of the group answered.
 #'
 #' @param rows Firm rows
 #' @param by Grouping columns
 #' @param indicators Columns to average (default: every indicator column)
 #' @param carry Descriptive columns to keep
 #' @param weighted FALSE for plain means (and no medians)
-#' @param min_n Fewest respondents a figure may rest on (min_respondents(), 30);
-#'   pass 1 when the rows are countries, not firms
 #' @return Data frame: `by`, indicators, `carry`, sample_size
 #' @export
-group_means <- function(rows, by, indicators = NULL, carry = character(0), weighted = TRUE,
-                        min_n = min_respondents()) {
+group_means <- function(rows, by, indicators = NULL, carry = character(0), weighted = TRUE) {
   if (is.null(indicators)) indicators <- indicator_columns(rows)
   indicators <- intersect(setdiff(indicators, c(by, carry)), names(rows))
   carry <- intersect(setdiff(carry, by), names(rows))
@@ -152,12 +149,17 @@ group_means <- function(rows, by, indicators = NULL, carry = character(0), weigh
   for (col in indicators) {
     x <- suppressWarnings(as.numeric(rows[[col]]))
     wc <- w
-    if (weighted && paste0(col, "__w") %in% names(rows)) {
+    if (stand_in) {
+      # a cell's mean counts with its respondents' weight sum (plain means: their number)
+      wcol <- paste0(col, if (weighted) "__w" else "__n")
+      if (!wcol %in% names(rows)) wcol <- paste0(col, "__n")
+      wc <- if (wcol %in% names(rows)) as.numeric(rows[[wcol]]) else rep(1, nrow(rows))
+      wc[is.na(wc)] <- 0
+    } else if (weighted && paste0(col, "__w") %in% names(rows)) {
       wc <- rows[[paste0(col, "__w")]]
       wc[is.na(wc)] <- 0
     }
     ok <- !is.na(x) & wc > 0
-    answered <- rowsum(as.integer(ok), key, reorder = TRUE)[, 1]
     if (weighted && indicator_statistic(col) == "median") {
       val <- if (stand_in) {
         rep(NA_real_, nlevels(key))
@@ -173,7 +175,6 @@ group_means <- function(rows, by, indicators = NULL, carry = character(0), weigh
       den <- rowsum(ifelse(ok, wc, 0), key, reorder = TRUE)[, 1]
       val <- ifelse(den > 0, num / den, NA_real_)
     }
-    val[answered < min_n] <- NA_real_
     out[[col]] <- unname(val)
   }
   for (col in carry) {
@@ -182,7 +183,11 @@ group_means <- function(rows, by, indicators = NULL, carry = character(0), weigh
     pos <- match(levels(key), key[has])
     out[[col]] <- v[has][pos]
   }
-  out$sample_size <- as.integer(tabulate(key, nbins = nlevels(key)))
+  out$sample_size <- if (stand_in && "n_firms" %in% names(rows)) {
+    as.integer(rowsum(rows$n_firms, key, reorder = TRUE)[, 1])   # cells: their firms
+  } else {
+    as.integer(tabulate(key, nbins = nlevels(key)))
+  }
   rownames(out) <- NULL
   out
 }
@@ -229,7 +234,7 @@ build_country_tables <- function(rows, indicators = NULL, weighted = TRUE) {
 regional_table <- function(latest, indicators) {
   countries <- latest[!is.na(latest$region), , drop = FALSE]
   regional <- group_means(countries, "region", intersect(indicators, names(countries)),
-                          weighted = FALSE, min_n = 1)
+                          weighted = FALSE)
   regional$countries_count <- regional$sample_size
   firms <- rowsum(countries$sample_size, countries$region)
   regional$sample_size <- as.integer(firms[match(regional$region, rownames(firms)), 1])

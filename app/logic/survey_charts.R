@@ -319,8 +319,8 @@ loan_reasons_chart <- function(d) {
 
 #' Days from a loan application to the decision (fin27), by country
 #'
-#' Asked in surveys from 2023 onwards, of firms that applied. Countries with
-#' fewer than 30 applicants who answered are blank (MIN_RESPONDENTS).
+#' Asked in surveys from 2023 onwards, of firms that applied. A country is
+#' blank only when no applicant answered.
 #'
 #' @param d Country rows in view
 #' @param top Most countries to show
@@ -329,7 +329,7 @@ loan_reasons_chart <- function(d) {
 loan_decision_chart <- function(d, top = 20) {
   d <- top_countries(d, "days_to_loan_decision", top)
   if (is.null(d)) {
-    return(empty_chart("Days to a loan decision: surveys from 2023, at least 30 applicants"))
+    return(empty_chart("Days to a loan decision: asked in surveys from 2023 onwards"))
   }
   d$country <- factor(d$country, levels = rev(d$country))
   plot_ly(d, y = ~country, x = ~days_to_loan_decision, type = "bar", orientation = "h",

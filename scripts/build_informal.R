@@ -60,9 +60,8 @@ groups <- list(activity = unname(activity), owner_gender = gender,
                size_band = as.character(size_band(ind$workers)))
 
 est <- informal_estimates(ind, des, groups)
-cat(sprintf("estimates: %d (published %d, low precision %d, suppressed %d)\n", nrow(est),
-            sum(est$status != "suppressed"), sum(est$status == "low precision"),
-            sum(est$status == "suppressed")))
+cat(sprintf("estimates: %d, all published (low precision %d)\n", nrow(est),
+            sum(est$status == "low precision")))
 
 # Surveys and cities
 iso <- tapply(as.character(raw$country_abr), des$survey, function(x) x[1])

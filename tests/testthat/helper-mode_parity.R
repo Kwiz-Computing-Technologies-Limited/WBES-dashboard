@@ -3,11 +3,12 @@
 # from the firm rows, independently of the app's tables and cells:
 # - firm data: the survey-weighted mean over the firms the filters keep (the
 #   survey-weighted median for the indicators the World Bank publishes as
-#   medians), from at least 30 firms that answered;
-# - public (aggregated) data: the same means over the answers it publishes
-#   (public_data$published_answers()); each median equal to the firm data's
-#   where a published table holds the firms in view, and N/A elsewhere; and
-#   the notes saying why a figure can differ from the firm data's.
+#   medians), however few firms answered; blank only when none did;
+# - public (aggregated) data: the same means and counts, as nothing is left
+#   out, pooled or blanked (Jean, 15 Dec 2026); each median equal to the firm
+#   data's where a published table holds the firms in view, and N/A elsewhere,
+#   with the note saying why;
+# - nothing suppressed: in both modes, every figure some firm answered is shown.
 # Used by test-mode_parity.R (made-up firms) and test-mode_parity_live.R (the
 # full data, on Modal).
 
@@ -16,21 +17,22 @@ options(box.path = here::here())
 box::use(
   testthat[expect_equal, expect_true, expect_false, expect_setequal, expect_identical],
   app/logic/firm_aggregates[weighted_median, firm_weights, indicator_columns, build_country_tables],
-  app/logic/indicator_methods[MEDIAN_COLUMNS, min_respondents],
+  app/logic/indicator_methods[MEDIAN_COLUMNS],
   app/logic/country_data[firm_rows, view_table, year_choice],
-  app/logic/public_data[build_public_set, published_answers, MIN_CELL],
+  app/logic/public_data[build_public_set],
   app/logic/data_artifacts[aggregated_rows],
-  app/logic/view_figures[view_data, headline_figures, mode_notes, PUBLIC_DATA_NOTE, MEDIAN_NOTE]
+  app/logic/view_figures[view_data, headline_figures, mode_notes, MEDIAN_NOTE]
 )
 
-# A figure by its definition: survey-weighted, from at least 30 firms that answered
+# A figure by its definition: survey-weighted, over the firms that answered
 by_definition <- function(x, w, median) {
   ok <- !is.na(x) & !is.na(w) & w > 0
-  if (sum(ok) < min_respondents()) return(NA_real_)
+  if (!any(ok)) return(NA_real_)
   if (median) weighted_median(x[ok], w[ok]) else sum(x[ok] * w[ok]) / sum(w[ok])
 }
 
-# Each economy's (or economy and year's) figures over the firm rows the filters keep
+# Each economy's (or economy and year's) figures over the firm rows the filters
+# keep, and how many firms answered each
 expected_figures <- function(rows, f, cols) {
   sel <- firm_rows(list(processed = rows), f)
   years <- year_choice(f$year)$mode == "years"
@@ -39,6 +41,7 @@ expected_figures <- function(rows, f, cols) {
   groups <- split(seq_along(key), factor(key, levels = keys))
   w_all <- firm_weights(sel)
   out <- data.frame(key = keys, stringsAsFactors = FALSE)
+  answered <- out
   for (col in cols) {
     x <- suppressWarnings(as.numeric(sel[[col]]))
     w <- w_all
@@ -49,8 +52,10 @@ expected_figures <- function(rows, f, cols) {
     med <- col %in% MEDIAN_COLUMNS
     out[[col]] <- vapply(groups, function(i) by_definition(x[i], w[i], med), numeric(1),
                          USE.NAMES = FALSE)
+    answered[[col]] <- vapply(groups, function(i) sum(!is.na(x[i]) & w[i] > 0), numeric(1),
+                              USE.NAMES = FALSE)
   }
-  list(values = out, firms = nrow(sel), economies = length(unique(sel$country)))
+  list(values = out, answered = answered, firms = nrow(sel), economies = length(unique(sel$country)))
 }
 
 # The data in both modes, from firm rows: the firm data as the data build
@@ -62,7 +67,7 @@ mode_pair <- function(base, rows) {
   firm[names(tables)] <- tables
   firm$processed <- rows
   firm$firm_data_mode <- "firm"
-  pub <- build_public_set(rows, tables, MIN_CELL)
+  pub <- build_public_set(rows, tables)
   aggregated <- firm
   aggregated[names(pub$tables)] <- pub$tables
   aggregated$processed <- aggregated_rows(pub$cells, pub$tables$latest)
@@ -71,20 +76,17 @@ mode_pair <- function(base, rows) {
 }
 
 # Every indicator of each economy in view, the headline counts and the notes,
-# in both modes, against their definition. Returns how many figures it compared.
-expect_mode_definitions <- function(firm, aggregated, f, case, published = NULL) {
+# in both modes, against their definition, and that no figure a firm answered
+# is blank. Returns how many figures it compared.
+expect_mode_definitions <- function(firm, aggregated, f, case) {
   rows <- firm$processed
-  if (is.null(published)) published <- published_answers(rows, MIN_CELL)
   cols <- intersect(indicator_columns(firm$latest), indicator_columns(rows))
   ef <- expected_figures(rows, f, cols)
-  ea <- expected_figures(published, f, cols)
+  ea <- ef
   from_table <- !is.null(view_table(f))
-  for (col in intersect(MEDIAN_COLUMNS, cols)) {
-    ea$values[[col]] <- if (from_table) {
-      ef$values[[col]][match(ea$values$key, ef$values$key)]
-    } else {
-      rep(NA_real_, nrow(ea$values))
-    }
+  # the one difference: a median the cells cannot give is N/A, with a note
+  if (!from_table) {
+    for (col in intersect(MEDIAN_COLUMNS, cols)) ea$values[[col]] <- rep(NA_real_, nrow(ea$values))
   }
   years <- year_choice(f$year)$mode == "years"
   compared <- 0
@@ -94,10 +96,17 @@ expect_mode_definitions <- function(firm, aggregated, f, case, published = NULL)
     info <- function(what) paste(case, mode, what)
     cv <- view_data(d, f)
     key <- if (years) paste(cv$country, cv$year, sep = " ") else cv$country
+    # every economy with a firm in view is shown
     expect_setequal(key, e$values$key)
     m <- match(e$values$key, key)
     for (col in cols) {
-      expect_equal(as.numeric(cv[[col]][m]), e$values[[col]], tolerance = 1e-9, info = info(col))
+      got <- as.numeric(cv[[col]][m])
+      expect_equal(got, e$values[[col]], tolerance = 1e-9, info = info(col))
+      # nothing suppressed: a figure some firm answered is never blank
+      shown <- mode == "firm" || !(col %in% MEDIAN_COLUMNS) || from_table
+      if (shown) {
+        expect_false(any(is.na(got) & ef$answered[[col]] > 0), info = info(paste(col, "suppressed")))
+      }
       compared <- compared + nrow(e$values)
     }
     h <- headline_figures(d, f, cv)
@@ -108,8 +117,8 @@ expect_mode_definitions <- function(firm, aggregated, f, case, published = NULL)
     if (mode == "firm") {
       expect_identical(notes, character(0), info = info("no notes"))
     } else {
-      expect_true(PUBLIC_DATA_NOTE %in% notes, info = info("public data note"))
-      expect_identical(MEDIAN_NOTE %in% notes, !from_table, info = info("median note"))
+      # the only note: medians, where no published table holds them
+      expect_identical(notes, if (from_table) character(0) else MEDIAN_NOTE, info = info("notes"))
     }
   }
   invisible(compared)

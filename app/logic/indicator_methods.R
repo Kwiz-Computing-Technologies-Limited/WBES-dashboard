@@ -12,9 +12,9 @@
 #   only in surveys from 2023 onwards, so they have no trend before then.
 # - source: the Indicators Database variable.
 #
-# MIN_RESPONDENTS: a figure is shown only when at least this many firms (or,
-# for the informal surveys, businesses) answered; fewer and it is blank.
-# Jean's rule for the public site (8 Dec 2026): at least 30 respondents.
+# Every figure is shown however few firms (or, for the informal surveys,
+# businesses) answered: Jean's decision of 15 Dec 2026 replaced the earlier
+# minimum of 30 respondents. A figure is blank only when no firm answered.
 
 #' The method table
 #' @export
@@ -91,20 +91,6 @@ INDICATOR_METHODS <- data.frame(
 #' Columns published as survey-weighted medians
 #' @export
 MEDIAN_COLUMNS <- INDICATOR_METHODS$column[INDICATOR_METHODS$statistic == "median"]
-
-#' Minimum number of respondents behind any figure the dashboard shows
-#' @export
-MIN_RESPONDENTS <- 30L
-
-#' The minimum in force: MIN_RESPONDENTS unless the WBES_MIN_RESPONDENTS
-#' environment variable or the `wbes.min_respondents` option says otherwise
-#' (unit tests on a handful of made-up firms set the option to 1)
-#' @return Integer
-#' @export
-min_respondents <- function() {
-  as.integer(getOption("wbes.min_respondents",
-                       Sys.getenv("WBES_MIN_RESPONDENTS", as.character(MIN_RESPONDENTS))))
-}
 
 #' The statistic for a column ("mean" unless the method table says "median")
 #' @param column Column name(s)
