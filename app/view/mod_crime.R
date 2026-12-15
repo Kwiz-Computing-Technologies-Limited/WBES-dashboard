@@ -13,6 +13,7 @@ box::use(
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
+  app/logic/view_figures[domain_figures, shown],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
@@ -300,11 +301,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
     output$kpi_security_cost <- renderUI({
       req(filtered())
       d <- filtered()
-      if (is.null(d) || !"IC.FRM.SECU.ZS" %in% names(d)) return(NULL)
-      val <- round(mean(d$IC.FRM.SECU.ZS, na.rm = TRUE), 2)
+      if (is.null(d)) return(NULL)
+      val <- domain_figures(d)$security_costs
       div(class = "card bg-warning text-dark h-100",
         div(class = "card-body text-center",
-          h2(paste0(val, "%")),
+          h2(shown(val, "%")),
           p("Avg Security Costs (% Sales)")))
     })
 

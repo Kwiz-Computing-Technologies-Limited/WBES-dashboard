@@ -13,6 +13,7 @@ box::use(
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
+  app/logic/view_figures[domain_figures, shown],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/survey_charts[electricity_source_pie, infra_problems_chart, infra_region_heatmap,
@@ -286,27 +287,27 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # KPIs
     output$kpi_outages <- renderUI({
       req(filtered_data())
-      avg <- round(mean(filtered_data()$power_outages_per_month, na.rm = TRUE), 1)
+      avg <- domain_figures(filtered_data())$outages
       tags$div(class = "kpi-box",
-        tags$div(class = "kpi-value", avg),
+        tags$div(class = "kpi-value", shown(avg)),
         tags$div(class = "kpi-label", "Avg Outages/Month")
       )
     })
     
     output$kpi_duration <- renderUI({
       req(filtered_data())
-      avg <- round(mean(filtered_data()$outage_duration_hrs, na.rm = TRUE), 1)
+      avg <- domain_figures(filtered_data())$outage_duration
       tags$div(class = "kpi-box kpi-box-coral",
-        tags$div(class = "kpi-value", paste0(avg, "h")),
+        tags$div(class = "kpi-value", shown(avg, "h")),
         tags$div(class = "kpi-label", "Outage Duration (median)")
       )
     })
     
     output$kpi_generator <- renderUI({
       req(filtered_data())
-      avg <- round(mean(filtered_data()$firms_with_generator_pct, na.rm = TRUE), 1)
+      avg <- domain_figures(filtered_data())$generator
       tags$div(class = "kpi-box kpi-box-warning",
-        tags$div(class = "kpi-value", paste0(avg, "%")),
+        tags$div(class = "kpi-value", shown(avg, "%")),
         tags$div(class = "kpi-label", "Own Generator")
       )
     })

@@ -13,6 +13,7 @@ box::use(
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
+  app/logic/view_figures[domain_figures, shown],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption]
 )
@@ -308,10 +309,10 @@ server <- function(id, wbes_data, global_filters = NULL) {
     # KPIs
     output$kpi_capacity <- renderUI({
       req(filtered())
-      val <- round(mean(filtered()$IC.FRM.CAPU.ZS, na.rm = TRUE), 1)
+      val <- domain_figures(filtered())$capacity
       div(class = "card bg-success text-white h-100",
         div(class = "card-body text-center",
-          h2(paste0(val, "%")),
+          h2(shown(val, "%")),
           p("Avg Capacity Utilization")))
     })
 

@@ -49,7 +49,8 @@ box::use(
   app/logic/custom_regions[get_region_choices, filter_by_region, custom_region_modal_ui,
                            manage_regions_modal_ui, edit_region_modal_ui, custom_regions_storage],
   app/logic/custom_sectors[get_sector_choices, filter_by_sector, custom_sector_modal_ui,
-                           manage_sectors_modal_ui, edit_sector_modal_ui, custom_sectors_storage]
+                           manage_sectors_modal_ui, edit_sector_modal_ui, custom_sectors_storage],
+  app/logic/view_figures[filter_choices, same_filters]
 )
 
 # ---- App-scope data load: ONCE per R process, shared across all sessions ----
@@ -783,46 +784,24 @@ ui <- function(request) {
   custom_regions <- shiny::reactiveVal(list())
   custom_sectors <- shiny::reactiveVal(list())
 
-  # Update filter choices when data loads or custom regions/sectors change
+  # Update filter choices when data loads or custom regions/sectors change. The
+  # phone's Filters tab offers the same choices (app/logic/view_figures.R).
   observeEvent(list(wbes_data(), custom_regions(), custom_sectors()), {
     req(wbes_data())
     data <- wbes_data()
+    ch <- filter_choices(data, custom_regions(), custom_sectors())
+    keep <- function(current, default) if (!is.null(current)) current else default
 
-    # Update region filter with custom regions
-    region_choices <- get_region_choices(wbes_data, custom_regions())
-    current_selection <- input$global_region_filter
-    updateSelectInput(
-      session,
-      "global_region_filter",
-      choices = region_choices,
-      selected = if (!is.null(current_selection)) current_selection else "all"
-    )
-
-    # Update sector filter with custom sectors (exclude NA values)
+    updateSelectInput(session, "global_region_filter", choices = ch$region,
+                      selected = keep(input$global_region_filter, "all"))
     if (!is.null(data$latest)) {
-      sector_choices <- get_sector_choices(wbes_data, custom_sectors())
-      current_sector_selection <- input$global_sector_filter
-      updateSelectInput(
-        session,
-        "global_sector_filter",
-        choices = sector_choices,
-        selected = if (!is.null(current_sector_selection)) current_sector_selection else "all"
-      )
-
-      # Update firm size filter (exclude NA values)
-      size_choices <- get_filter_choices(data$country_size, "firm_size", add_all = TRUE,
-                                         all_label = "All Sizes")
-      updateSelectInput(session, "global_firm_size_filter", choices = size_choices)
-
-      # Update income filter (exclude NA values)
-      income_choices <- get_filter_choices(data$latest, "income", add_all = TRUE, all_label = "All Income Levels")
-      updateSelectInput(session, "global_income_filter", choices = income_choices)
+      updateSelectInput(session, "global_sector_filter", choices = ch$sector,
+                        selected = keep(input$global_sector_filter, "all"))
+      updateSelectInput(session, "global_firm_size_filter", choices = ch$firm_size)
+      updateSelectInput(session, "global_income_filter", choices = ch$income)
     }
-
-    # Update year filter (exclude NA values)
     if (!is.null(data$years) && length(data$years) > 0) {
-      year_choices <- c("Latest Year (per country)" = "latest", "All Years" = "all", stats::setNames(as.character(data$years), as.character(data$years)))
-      updateSelectizeInput(session, "global_year_filter", choices = year_choices, selected = "latest")
+      updateSelectizeInput(session, "global_year_filter", choices = ch$year, selected = "latest")
     }
   }, ignoreNULL = FALSE, ignoreInit = FALSE)
 
@@ -1080,8 +1059,7 @@ ui <- function(request) {
   })
 
   # Module servers - pass both raw data and filter state
-  # Pass root session for dual-rendering to mobile UI
-  mod_overview$server("overview", wbes_data, global_filters, root_session = session)
+  mod_overview$server("overview", wbes_data, global_filters)
 
   # Profile modules - pass wb_prefetched_data for cached WB access
   mod_country_profile$server("country_profile", wbes_data, global_filters, wb_prefetched_data)
@@ -1114,8 +1092,21 @@ ui <- function(request) {
   # Other modules
   mod_custom_analysis$server("custom_analysis", wbes_data, global_filters)
   mod_data_quality$server("data_quality", wbes_data, global_filters)
-  mod_about$server("about")
+  mod_about$server("about", wbes_data)
 
   # Mobile UI module - shares data and filters with desktop
-  mod_mobile_ui$server("mobile_ui", wbes_data, global_filters, wb_prefetched_data)
+  # One filter state for both views: the phone's Filters tab sets the sidebar's
+  # filters, and the phone shows the sidebar's filters, so switching view never
+  # changes a number.
+  mobile_filters <- mod_mobile_ui$server("mobile_ui", wbes_data, global_filters, wb_prefetched_data)
+  observeEvent(mobile_filters(), {
+    phone <- mobile_filters()
+    if (same_filters(phone, global_filters())) return()
+    one <- function(x, default) if (is.null(x) || length(x) == 0) default else x
+    updateSelectInput(session, "global_region_filter", selected = one(phone$region, "all"))
+    updateSelectInput(session, "global_sector_filter", selected = one(phone$sector, "all"))
+    updateSelectInput(session, "global_firm_size_filter", selected = one(phone$firm_size, "all"))
+    updateSelectInput(session, "global_income_filter", selected = one(phone$income, "all"))
+    updateSelectizeInput(session, "global_year_filter", selected = one(phone$year, "latest"))
+  }, ignoreInit = TRUE)
 }

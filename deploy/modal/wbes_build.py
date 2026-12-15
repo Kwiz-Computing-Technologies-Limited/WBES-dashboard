@@ -7,6 +7,7 @@ ETL there, in the same image as the dashboard (the repository Dockerfile):
     modal run deploy/modal/wbes_build.py --step formal
     modal run deploy/modal/wbes_build.py --step informal
     modal run deploy/modal/wbes_build.py --step tests      (the test suite, next to the data)
+    modal run deploy/modal/wbes_build.py --step figures    (both views' figures, firm and aggregated data)
 
 - formal: scripts/build_data.R on the Indicators Database .dta. The firm-level
   table (processed.parquet, private) stays in the Volume at
@@ -155,9 +156,40 @@ def tests() -> dict:
     return {"rc": rc, "log_tail": "\n".join(blocks) + "".join(lines[-15:])}
 
 
+@app.function(image=test_image, volumes={MNT: VOLUME}, cpu=4, memory=16384, timeout=60 * 60)
+def figures() -> dict:
+    """The figures each view shows on the full data, in both data modes, and the
+    desktop/phone parity check on it (scripts/view_figures_report.R).
+
+    Firm mode reads the private firm table from the Volume; aggregated mode reads
+    the public cells, built here from it (scripts/build_public_cells.R) and kept
+    only in this container. The report holds counts and averages, never a firm.
+    """
+    proc = pathlib.Path("/srv/app/data/processed")
+    src = pathlib.Path(MNT) / "build/formal/processed.parquet"
+    if not src.exists():
+        return {"rc": 1, "log_tail": "build/formal/processed.parquet is not on the Volume"}
+    subprocess.run(["cp", str(src), str(proc / "processed.parquet")], check=True)
+    rc = _run(["Rscript", "scripts/build_public_cells.R"], "/tmp/cells.log")
+    if rc != 0:
+        return {"rc": rc, "log_tail": _tail("/tmp/cells.log")}
+    log = "/tmp/figures.log"
+    rc = _run(["Rscript", "scripts/view_figures_report.R"], log)
+    with open(log, errors="replace") as f:
+        lines = [ln for ln in f.readlines() if not ln.startswith(("INFO [", "WARN ["))]
+    keep = []
+    for i, ln in enumerate(lines):
+        if ln.startswith(("── ", "Error", "Failure")):
+            keep.append("".join(lines[i:i + 8]))   # each failure with its message
+        elif ln.startswith(("==", "data set", "filters", "defaults", "parity")) or (
+                ln[:1].isalpha() and "  " in ln[:22]):
+            keep.append(ln)
+    return {"rc": rc, "log_tail": _tail("/tmp/cells.log", 6) + "".join(keep) + "".join(lines[-10:])}
+
+
 @app.local_entrypoint()
 def main(step: str = "formal"):
-    fn = {"formal": formal, "informal": informal, "tests": tests}[step]
+    fn = {"formal": formal, "informal": informal, "tests": tests, "figures": figures}[step]
     res = fn.remote()
     print(f"exit code: {res['rc']}")
     for k, v in res.get("files", {}).items():

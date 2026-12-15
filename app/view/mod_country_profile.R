@@ -29,7 +29,9 @@ box::use(
     get_wb_indicator_label,
     get_wb_databank_indicators
   ],
-  app/logic/survey_charts[electricity_source_pie, finance_use_chart, digital_chart]
+  app/logic/survey_charts[electricity_source_pie, finance_use_chart, digital_chart],
+  app/logic/view_figures[DEFAULT_FILTERS, view_data, countries_in_view, country_facts, country_metric],
+  app/logic/view_charts[country_radar_chart]
 )
 
 # Helper function to create chart container with download button and caption
@@ -498,17 +500,12 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       req(wbes_data())
 
       # Get filters - always access global_filters() to establish reactive dependency
-      filters <- if (!is.null(global_filters)) {
-        global_filters()  # This establishes reactive dependency on all filter changes
-      } else {
-        list(region = "all", sector = "all", firm_size = "all", income = "all", year = "latest")
-      }
+      filters <- if (!is.null(global_filters)) global_filters() else DEFAULT_FILTERS
 
       # Country values for these filters, from the firms they keep (survey-weighted,
-      # latest survey unless the Year filter says otherwise): app/logic/country_data.R.
-      data <- with_coordinates(country_values(wbes_data(), filters), wbes_data())
-
-      data
+      # latest survey unless the Year filter says otherwise): the same rows the
+      # phone view shows (app/logic/view_figures.R).
+      view_data(wbes_data(), filters)
     })
 
     # Update country choices from filtered data
@@ -517,12 +514,8 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       req(filtered_data())
       data <- filtered_data()
 
-      # Get unique countries from filtered data
-      countries <- data$country |>
-        unique() |>
-        stats::na.omit() |>
-        as.character() |>
-        sort()
+      # The economies in view (the phone's picker offers the same)
+      countries <- countries_in_view(data)
 
       # Get current selection to preserve if still valid
       current_selection <- input$country_select
@@ -630,33 +623,13 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       req(country_data())
       d <- country_data()
 
-      # Extract WBES values with fallback handling for NA
-      region_val <- if (!is.null(d$region) && length(d$region) > 0 && !is.na(d$region[1])) {
-        as.character(d$region[1])
-      } else {
-        "N/A"
-      }
-
-      # For firms surveyed, use sample_size from the aggregated data
-      firms_val <- if (!is.null(d$sample_size) && length(d$sample_size) > 0 && !is.na(d$sample_size[1])) {
-        round(d$sample_size[1])
-      } else {
-        "N/A"
-      }
-
-      # Get income level from WBES data (already enriched with WB income by year)
-      income_val <- if (!is.null(d$income) && length(d$income) > 0 && !is.na(d$income[1])) {
-        as.character(d$income[1])
-      } else {
-        "N/A"
-      }
-
-      # Get survey year for display
-      survey_year <- if (!is.null(d$year) && length(d$year) > 0 && !is.na(d$year[1])) {
-        as.character(d$year[1])
-      } else {
-        "N/A"
-      }
+      # Firms surveyed, region, income group and survey year of the economy in
+      # view: the same facts the phone view shows (app/logic/view_figures.R)
+      facts <- country_facts(d)
+      region_val <- facts$region
+      firms_val <- if (is.na(facts$firms)) "N/A" else facts$firms
+      income_val <- facts$income
+      survey_year <- facts$year
 
       # Fetch WB data for GDP (year-matched via wb_country_data reactive)
       wb_data <- wb_country_data()
@@ -726,155 +699,8 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
     # Radar Chart
     output$radar_chart <- renderPlotly({
       req(country_data())
-      d <- country_data()
-
-      # Check if we have any data at all
-      if (nrow(d) == 0) {
-        # Create empty plot with message
-        plot_ly() |>
-          layout(
-            xaxis = list(visible = FALSE),
-            yaxis = list(visible = FALSE),
-            annotations = list(
-              list(
-                text = "No data available for this country",
-                showarrow = FALSE,
-                font = list(size = 14, color = "#666666")
-              )
-            ),
-            paper_bgcolor = "rgba(0,0,0,0)"
-          ) |>
-          config(displayModeBar = FALSE)
-      } else {
-        # Helper function to safely extract and normalize values - returns NA if no data
-        # WBES variable mappings:
-        # - power_outages_per_month: from in2 (infrastructure quality, inverted)
-        # - firms_with_credit_line_pct: from fin14 (finance access)
-        # - bribery_incidence_pct: from graft3 (corruption, inverted for "Low Corruption")
-        # - capacity_utilization_pct: from t3 (operational efficiency)
-        # - export_firms_pct: from tr10 (export orientation)
-        # - female_ownership_pct: from gend1 (gender equity)
-        safe_val <- function(col, scale = 1, invert = FALSE) {
-          if (col %in% names(d) && !is.na(d[[col]][1])) {
-            val <- d[[col]][1] * scale
-            if (invert) 100 - min(val, 100) else min(val, 100)
-          } else {
-            NA_real_
-          }
-        }
-
-        # Calculate indicators - NA when data missing
-        indicators <- c(
-          "Infrastructure" = safe_val("power_outages_per_month", scale = 5, invert = TRUE),
-          "Finance Access" = safe_val("firms_with_credit_line_pct"),
-          "Low Corruption" = safe_val("bribery_incidence_pct", invert = TRUE),
-          "Capacity Use" = safe_val("capacity_utilization_pct"),
-          "Export Orient." = safe_val("export_firms_pct", scale = 2),
-          "Gender Equity" = safe_val("female_ownership_pct", scale = 2)
-        )
-
-        # Check if all indicators are NA
-        if (all(is.na(indicators))) {
-          # Show message listing missing variables
-          missing_vars <- c(
-            "Infrastructure: power_outages_per_month",
-            "Finance Access: firms_with_credit_line_pct",
-            "Low Corruption: bribery_incidence_pct",
-            "Capacity Use: capacity_utilization_pct",
-            "Export Orient.: export_firms_pct",
-            "Gender Equity: female_ownership_pct"
-          )
-
-          plot_ly() |>
-            layout(
-              xaxis = list(visible = FALSE),
-              yaxis = list(visible = FALSE),
-              annotations = list(
-                list(
-                  text = paste0("Missing data for all indicators:<br>",
-                                paste(missing_vars, collapse = "<br>")),
-                  showarrow = FALSE,
-                  font = list(size = 12, color = "#666666"),
-                  xanchor = "center",
-                  yanchor = "middle"
-                )
-              ),
-              paper_bgcolor = "rgba(0,0,0,0)"
-            ) |>
-            config(displayModeBar = FALSE)
-        } else if (any(is.na(indicators))) {
-          # Some data available, some missing - show available data with note
-          missing_indicators <- names(indicators[is.na(indicators)])
-          available_indicators <- indicators[!is.na(indicators)]
-
-          # Map indicator names to variable names
-          var_mapping <- c(
-            "Infrastructure" = "power_outages_per_month",
-            "Finance Access" = "firms_with_credit_line_pct",
-            "Low Corruption" = "bribery_incidence_pct",
-            "Capacity Use" = "capacity_utilization_pct",
-            "Export Orient." = "export_firms_pct",
-            "Gender Equity" = "female_ownership_pct"
-          )
-
-          missing_vars <- paste(
-            paste0(missing_indicators, ": ", var_mapping[missing_indicators]),
-            collapse = "<br>"
-          )
-
-          plot_ly(
-            type = "scatterpolar",
-            r = as.numeric(available_indicators),
-            theta = names(available_indicators),
-            fill = "toself",
-            fillcolor = "rgba(27, 107, 95, 0.3)",
-            line = list(color = "#1B6B5F", width = 2)
-          ) |>
-            layout(
-              polar = list(
-                radialaxis = list(visible = TRUE, range = c(0, 100)),
-                domain = list(x = c(0.05, 0.95), y = c(0.1, 0.85))
-              ),
-              showlegend = FALSE,
-              margin = list(t = 60, b = 60, l = 40, r = 40),
-              paper_bgcolor = "rgba(0,0,0,0)",
-              annotations = list(
-                list(
-                  text = paste0("<b>Missing data:</b><br>", missing_vars),
-                  showarrow = FALSE,
-                  font = list(size = 10, color = "#999999"),
-                  xref = "paper",
-                  yref = "paper",
-                  x = 0.5,
-                  y = -0.05,
-                  xanchor = "center",
-                  yanchor = "top"
-                )
-              )
-            ) |>
-            config(displayModeBar = FALSE)
-        } else {
-          # All data available - show normal radar chart
-          plot_ly(
-            type = "scatterpolar",
-            r = as.numeric(indicators),
-            theta = names(indicators),
-            fill = "toself",
-            fillcolor = "rgba(27, 107, 95, 0.3)",
-            line = list(color = "#1B6B5F", width = 2)
-          ) |>
-            layout(
-              polar = list(
-                radialaxis = list(visible = TRUE, range = c(0, 100)),
-                domain = list(x = c(0.05, 0.95), y = c(0.05, 0.85))
-              ),
-              showlegend = FALSE,
-              margin = list(t = 60, b = 40, l = 40, r = 40),
-              paper_bgcolor = "rgba(0,0,0,0)"
-            ) |>
-            config(displayModeBar = FALSE)
-        }
-      }
+      # The same radar the phone view draws (app/logic/view_charts.R)
+      country_radar_chart(country_data())
     })
 
     # Key Metrics
@@ -884,11 +710,8 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       # Helper to safely extract metric values with NA handling
       get_metric <- function(col) {
-        if (col %in% names(d) && length(d[[col]]) > 0 && !is.na(d[[col]][1])) {
-          round(d[[col]][1], 1)
-        } else {
-          "N/A"
-        }
+        v <- country_metric(d, col)
+        if (is.na(v)) "N/A" else v
       }
 
       # WBES variable mappings documented inline:

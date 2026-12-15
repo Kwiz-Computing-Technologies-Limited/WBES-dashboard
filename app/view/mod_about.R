@@ -3,8 +3,9 @@
 
 box::use(
   shiny[moduleServer, NS, tags, icon, div, h2, h3, h4, h5, p, span, strong, a, br, hr,
-        fluidRow, column, HTML],
-  bslib[card, card_header, card_body]
+        fluidRow, column, HTML, renderUI, uiOutput],
+  bslib[card, card_header, card_body],
+  app/logic/view_figures[dataset_figures]
 )
 
 #' @export
@@ -35,22 +36,8 @@ ui <- function(id) {
             p("The Enterprise Surveys are the World Bank's flagship firm-level data collection, 
                providing comparable, standardized data on the business environment across economies."),
             
-            tags$ul(
-              tags$li(tags$strong("Release:"), " Indicators Database, Global Methodology, 11 November 2026"),
-              tags$li(tags$strong("Coverage:"), " 181 economies, 471 surveys from 2006 to 2026"),
-              tags$li(tags$strong("Sample:"), " 292,314 firms"),
-              tags$li(tags$strong("Indicators:"), " 150+ standardized indicators"),
-              tags$li(tags$strong("Methodology:"), " Stratified random sampling with sampling weights"),
-              tags$li(tags$strong("Figures:"), paste(
-                " survey-weighted means, or medians where the World Bank publishes medians;",
-                "each needs at least 30 firms that answered")),
-              tags$li(tags$strong("Informal sector:"), paste(
-                " the World Bank's Informal Sector Enterprise Surveys (raw database of 20 November 2026):",
-                "64,190 weighted interviews with unregistered businesses in 78 cities of 21 economies,",
-                "2017 to 2026, shown on the Informal Sector pages and never combined with the formal",
-                "surveys")),
-              tags$li(tags$strong("Frequency:"), " Rolling surveys, typically every 3-5 years per country")
-            ),
+            # Coverage figures come from the data the app loaded (dataset_figures())
+            uiOutput(ns("coverage")),
             
             hr(),
             
@@ -222,8 +209,35 @@ Available at: https://www.enterprisesurveys.org'
 }
 
 #' @export
-server <- function(id) {
+server <- function(id, wbes_data = NULL) {
   moduleServer(id, function(input, output, session) {
-    # Static page - no server logic required
+    # The coverage figures, counted from the data the app loaded, so they always
+    # match the Overview's figures for "All Years" with no other filter
+    output$coverage <- renderUI({
+      d <- if (!is.null(wbes_data)) wbes_data() else NULL
+      fig <- if (!is.null(d)) dataset_figures(d) else NULL
+      num <- function(x) format(x, big.mark = ",", scientific = FALSE)
+      inf <- fig$informal
+      tags$ul(
+        tags$li(tags$strong("Release:"), " Indicators Database, Global Methodology, 11 November 2026"),
+        if (!is.null(fig)) tags$li(tags$strong("Coverage:"), sprintf(
+          " %s economies, %s surveys from %s to %s", num(fig$economies), num(fig$surveys),
+          fig$first_year, fig$last_year)),
+        if (!is.null(fig)) tags$li(tags$strong("Sample:"), paste0(" ", num(fig$firms), " firms")),
+        if (!is.null(fig)) tags$li(tags$strong("Indicators:"), paste0(
+          " ", fig$indicators, " indicators shown in this dashboard")),
+        tags$li(tags$strong("Methodology:"), " Stratified random sampling with sampling weights"),
+        tags$li(tags$strong("Figures:"), paste(
+          " survey-weighted means, or medians where the World Bank publishes medians;",
+          "each needs at least 30 firms that answered")),
+        if (!is.null(inf)) tags$li(tags$strong("Informal sector:"), sprintf(paste(
+          " the World Bank's Informal Sector Enterprise Surveys (raw database of 20 November 2026):",
+          "%s interviews with unregistered businesses in %s cities (%s city surveys) of %s",
+          "economies, %s to %s, shown on the Informal Sector pages and never combined with the",
+          "formal surveys"), num(inf$interviews), num(inf$cities), num(inf$city_surveys),
+          num(inf$economies), inf$first_year, inf$last_year)),
+        tags$li(tags$strong("Frequency:"), " Rolling surveys, typically every 3-5 years per country")
+      )
+    })
   })
 }
