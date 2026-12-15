@@ -14,12 +14,27 @@
 # - Survey years: the years of the surveys in view, first to last, and how many.
 # - Indicators: the indicators with a figure for at least one economy in view
 #   (each counted once: the World Bank code columns repeat named ones).
+#
+# The two data modes compute every figure the same way. Where the public
+# (aggregated) data cannot give the same number, mode_notes() says why, in one
+# line each, under the headline figures of both views:
+# - it leaves out firms in groups of fewer than 5 and blanks answers given by
+#   fewer than 5 firms of a group, so counts and averages can be a little lower
+#   or different;
+# - a sector or size breakdown leaves out the firms whose sector or size it
+#   withholds (with how many);
+# - medians need each firm's answer: they come from the published tables, so a
+#   view worked out from the cells (a sector or size filter, All Years) shows
+#   them as N/A.
 
 box::use(
   stats[na.omit, sd, median, var, ks.test],
   MASS[fitdistr],
-  app/logic/country_data[country_values, with_coordinates, year_choice],
+  app/logic/country_data[country_values, with_coordinates, year_choice, view_table, firm_rows],
   app/logic/firm_aggregates[indicator_columns],
+  app/logic/data_artifacts[is_aggregated, withheld_note],
+  app/logic/indicator_methods[MEDIAN_COLUMNS],
+  app/logic/public_data[MIN_CELL],
   app/logic/shared_filters[get_filter_choices],
   app/logic/custom_regions[get_region_choices],
   app/logic/custom_sectors[get_sector_choices]
@@ -143,12 +158,67 @@ view_scope <- function(filters = NULL) {
   paste0("Figures for the filters set, from ", surveys, ".")
 }
 
+#' The public data's one-line note on what it leaves out
+#' @export
+PUBLIC_DATA_NOTE <- paste0(
+  "Public data: firms in groups of fewer than ", MIN_CELL, " are left out, and an answer given ",
+  "by fewer than ", MIN_CELL, " firms of a group is blanked, so counts and averages can differ ",
+  "slightly from the full survey data."
+)
+
+#' The public data's one-line note on medians it cannot show
+#' @export
+MEDIAN_NOTE <- paste(
+  "Public data: medians (outage duration, outage losses, days to a water or internet",
+  "connection) need each firm's answer, so with these filters they show as N/A; they are",
+  "shown for each economy's latest survey or chosen survey years, with no sector or size filter."
+)
+
+#' Whether the medians (outage duration, ...) have figures for these filters
+#'
+#' Always with the firm data. The public (aggregated) data has them only where
+#' a published table holds the firms the filters keep (country_data's
+#' view_table()); cells hold means, and a median cannot be rebuilt from them.
+#'
+#' @param data The app data list
+#' @param filters The filters
+#' @param group NULL, "firm_size" or "sector" (as country_values())
+#' @return TRUE or FALSE
+#' @export
+medians_available <- function(data, filters = NULL, group = NULL) {
+  if (!is_aggregated(data)) return(TRUE)
+  tbl <- view_table(or_default(filters), group)
+  !is.null(tbl) && !is.null(data[[tbl]])
+}
+
+#' Why the figures for these filters can differ from the full survey data
+#'
+#' Empty with the firm data. With the public (aggregated) data: what it leaves
+#' out (always), the firms a sector or size filter leaves out (with how many),
+#' and, where it applies, that medians are not available.
+#'
+#' @param data The app data list
+#' @param filters The filters
+#' @return Character vector, one line per note
+#' @export
+mode_notes <- function(data, filters = NULL) {
+  if (is.null(data) || !is_aggregated(data)) return(character(0))
+  f <- or_default(filters)
+  active <- function(x) !is.null(x) && length(x) > 0 && !all(x %in% c("all", "", NA))
+  dims <- c(if (active(f$sector)) "sector", if (active(f$firm_size)) "firm_size")
+  withheld <- if (length(dims)) {
+    withheld_note(firm_rows(data, utils::modifyList(f, list(sector = "all", firm_size = "all"))), dims)
+  }
+  c(PUBLIC_DATA_NOTE, withheld, if (!medians_available(data, f)) MEDIAN_NOTE)
+}
+
 #' The headline figures, as both views show them
 #'
 #' @param data The app data list
 #' @param filters The filters
 #' @param cv view_data() for these filters (computed when not given)
-#' @return list(economies, firms, years, years_text, n_years, indicators, labels, scope)
+#' @return list(economies, firms, years, years_text, n_years, indicators, labels,
+#'   scope, notes (mode_notes()))
 #' @export
 headline_figures <- function(data, filters = NULL, cv = view_data(data, filters)) {
   years <- survey_years_in_view(data, filters, cv)
@@ -166,7 +236,8 @@ headline_figures <- function(data, filters = NULL, cv = view_data(data, filters)
       years = if (n_years == 1) "Survey year in view" else paste0("Survey years in view (", n_years, ")"),
       indicators = "Indicators with data in view"
     ),
-    scope = view_scope(filters)
+    scope = view_scope(filters),
+    notes = mode_notes(data, filters)
   )
 }
 

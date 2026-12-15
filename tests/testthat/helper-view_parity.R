@@ -128,6 +128,23 @@ FILTER_SETS <- list(
   all_years = filters(year = "all")
 )
 
+# The same on the full data, plus a region with a firm size
+LIVE_SETS <- c(FILTER_SETS, list(region_size = filters(region = "SAR", firm_size = "small(<20)")))
+
+# The data the app loads here, in each mode it can: the private firm table
+# (where the suite runs next to it, on Modal) and, with WBES_DATA_MODE=aggregated,
+# the public cells and tables scripts/build_public_cells.R writes to data/public/.
+# A mode whose data is absent (a laptop has only the aggregate tables) is left out.
+live_modes <- function() {
+  box::use(app/logic/data_artifacts[load_precomputed])
+  load <- function(mode) {
+    env <- if (mode == "aggregated") c(WBES_DATA_MODE = "aggregated") else c(WBES_DATA_MODE = NA)
+    d <- withr::with_envvar(env, suppressMessages(load_precomputed(here::here("data"))))
+    if (!is.null(d) && identical(d$firm_data_mode, mode)) d
+  }
+  Filter(Negate(is.null), list(firm = load("firm"), aggregated = load("aggregated")))
+}
+
 # ---------------------------------------------------------------------------
 # Reading rendered outputs
 # ---------------------------------------------------------------------------

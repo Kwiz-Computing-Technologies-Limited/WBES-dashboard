@@ -3,7 +3,7 @@
 # Provides mobile-optimized interface for the WBES Dashboard
 
 box::use(
-  shiny[moduleServer, NS, reactive, reactiveVal, req, tags, HTML, icon, div, h2, h3, h4, p, span,
+  shiny[moduleServer, NS, reactive, reactiveVal, req, tags, tagList, HTML, icon, div, h2, h3, h4, p, span,
         fluidRow, column, selectInput, actionButton, observeEvent, renderUI, uiOutput,
         updateSelectInput, downloadButton, renderText, textOutput, invalidateLater, isolate, observe],
   shinyMobile[f7Page, f7TabLayout, f7Navbar, f7Tabs, f7Tab, f7Card, f7Block,
@@ -532,7 +532,10 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
     })
 
     output$kpi_scope_mobile <- renderUI({
-      tags$p(class = "text-color-gray", style = "font-size: 12px; margin: 4px 0 0;", headline()$scope)
+      h <- headline()
+      tagList(lapply(c(h$scope, h$notes), function(line) {
+        tags$p(class = "text-color-gray", style = "font-size: 12px; margin: 4px 0 0;", line)
+      }))
     })
 
     output$world_map_mobile <- renderLeaflet({

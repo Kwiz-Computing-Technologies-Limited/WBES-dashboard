@@ -135,7 +135,8 @@ def informal() -> dict:
 
 @app.function(image=test_image, volumes={MNT: VOLUME}, cpu=4, memory=16384, timeout=60 * 60)
 def tests() -> dict:
-    """The repository's test suite, with the private firm table from the Volume.
+    """The repository's test suite, with the private firm table from the Volume
+    and the public set built from it, so the live tests run in both data modes.
 
     Runs where the data is, so a laptop low on memory need not. The image holds
     the working tree it was built from (the commit being tested).
@@ -144,6 +145,11 @@ def tests() -> dict:
     src = pathlib.Path(MNT) / "build/formal/processed.parquet"
     if src.exists():
         subprocess.run(["cp", str(src), str(proc / "processed.parquet")], check=True)
+        # the public set the aggregated mode reads, built from it and kept in this
+        # container, so the live tests check both data modes
+        rc = _run(["Rscript", "scripts/build_public_cells.R"], "/tmp/cells.log")
+        if rc != 0:
+            return {"rc": rc, "log_tail": _tail("/tmp/cells.log")}
     log = "/tmp/tests.log"
     rc = _run(["Rscript", "tests/testthat.R"], log)
     # every failure block (testthat starts each with a "──" or "Failure"/"Error" line), then the tail
@@ -175,16 +181,14 @@ def figures() -> dict:
         return {"rc": rc, "log_tail": _tail("/tmp/cells.log")}
     log = "/tmp/figures.log"
     rc = _run(["Rscript", "scripts/view_figures_report.R"], log)
+    # the whole report (counts and averages only), without log and chart-library chatter
+    noise = ("INFO [", "WARN [", "No trace type", "No scatter mode", "  Setting the mode", "  Read more",
+             "  Based on info", "A marker object", "Adding markers", "Loading required package",
+             "Warning message", "  unable to translate", "In parse(")
     with open(log, errors="replace") as f:
-        lines = [ln for ln in f.readlines() if not ln.startswith(("INFO [", "WARN ["))]
-    keep = []
-    for i, ln in enumerate(lines):
-        if ln.startswith(("── ", "Error", "Failure")):
-            keep.append("".join(lines[i:i + 8]))   # each failure with its message
-        elif ln.startswith(("==", "data set", "filters", "defaults", "parity")) or (
-                ln[:1].isalpha() and "  " in ln[:22]):
-            keep.append(ln)
-    return {"rc": rc, "log_tail": _tail("/tmp/cells.log", 6) + "".join(keep) + "".join(lines[-10:])}
+        lines = [ln for ln in f.readlines()
+                 if not ln.startswith(noise) and not (ln.strip() and set(ln.strip()) <= set(".0123456789"))]
+    return {"rc": rc, "log_tail": _tail("/tmp/cells.log", 6) + "".join(lines)}
 
 
 @app.local_entrypoint()

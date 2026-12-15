@@ -17,12 +17,25 @@
 # mean over the firms that answered, `<col>__n` how many did and `<col>__w` the
 # sum of their survey weights, so any coarser mean taken from the cells equals
 # the firm-level weighted mean over the firms they publish.
+#
+# The same rules as the firm-level figures apply (app/logic/indicator_methods.R):
+# - a figure needs at least MIN_RESPONDENTS (30) firms that answered, counted
+#   over the cells it is built from;
+# - an indicator the World Bank publishes as a median is not in the cells, as a
+#   median cannot be rebuilt from means. The published tables keep the firm-level
+#   medians of their templates (build_public_set()); a figure the app works out
+#   from the cells shows it as not available.
 
 box::use(
   dplyr[group_by, summarise, across, all_of, inner_join],
-  stats[complete.cases],
-  app/logic/firm_aggregates[firm_weights, regional_table]
+  stats[complete.cases, ave],
+  app/logic/firm_aggregates[firm_weights, regional_table, indicator_columns],
+  app/logic/indicator_methods[MEDIAN_COLUMNS, min_respondents]
 )
+
+#' Smallest group of firms the public data publishes (scripts/build_public_cells.R)
+#' @export
+MIN_CELL <- 5L
 
 # Columns that identify a cell (as well as `pooled`, the disclosure stage)
 #' @export
@@ -135,35 +148,40 @@ suppress_small_items <- function(cells, min_cell) {
 #'
 #' Means are weighted by the respondents' survey weights (`<col>__w`; by
 #' respondent counts for cells without them), so they equal the firm-level
-#' weighted mean over the firms the cells publish. Rows whose key is withheld
-#' (NA) are left out, exactly as the firm-level filters leave out firms with
-#' that value missing.
+#' weighted mean over the firms the cells publish. As at firm level, a figure
+#' answered by fewer than `min_n` firms over its cells is left blank. Rows whose
+#' key is withheld (NA) are left out, exactly as the firm-level filters leave out
+#' firms with that value missing.
 #'
 #' @param cells Cell table (after suppress_small_items())
 #' @param keys Grouping columns
+#' @param min_n Fewest respondents a figure may rest on (min_respondents(), 30)
 #' @return One row per key combination: keys, sample_size and indicator means
 #' @export
-aggregate_cells <- function(cells, keys) {
+aggregate_cells <- function(cells, keys, min_n = min_respondents()) {
   inds <- cell_indicators(cells)
   cells <- cells[complete.cases(cells[keys]), , drop = FALSE]
   sums <- cells
   for (col in inds) {
     n <- cells[[paste0(col, "__n")]]
+    n[is.na(n)] <- 0L
     w <- if (paste0(col, "__w") %in% names(cells)) cells[[paste0(col, "__w")]] else n
     w[is.na(w) | n == 0] <- 0
     sums[[paste0(col, "__w")]] <- w
+    sums[[paste0(col, "__n")]] <- n
     sums[[col]] <- ifelse(w > 0, cells[[col]] * w, 0)
   }
   out <- sums |>
     group_by(across(all_of(keys))) |>
     summarise(
       sample_size = sum(n_firms),
-      across(all_of(c(inds, paste0(inds, "__w"))), sum),
+      across(all_of(c(inds, paste0(inds, "__w"), paste0(inds, "__n"))), sum),
       .groups = "drop"
     )
   for (col in inds) {
     w <- out[[paste0(col, "__w")]]
-    out[[col]] <- ifelse(w > 0, out[[col]] / w, NA_real_)
+    n <- out[[paste0(col, "__n")]]
+    out[[col]] <- ifelse(w > 0 & n >= min_n, out[[col]] / w, NA_real_)
   }
   out[, c(keys, "sample_size", inds)]
 }
@@ -225,6 +243,79 @@ build_public_tables <- function(cells, templates) {
     source <- if (spec$latest) latest_cells(cells) else cells
     out[[name]] <- public_table(templates[[name]], source, spec$keys)
   }
-  out$regional <- regional_table(out$latest, cell_indicators(cells))
+  # every indicator of the latest table: the cells' means and the kept medians
+  out$regional <- regional_table(out$latest, indicator_columns(out$latest))
   out
+}
+
+#' The public data set, built from the firm table
+#'
+#' Firms are pooled into cells of at least `min_cell` (pool_firms()), collapsed
+#' into survey-weighted means (collapse_cells()), and answers given by fewer
+#' than `min_cell` firms of a cell are blanked (suppress_small_items()). Every
+#' published table is then rebuilt from the cells (build_public_tables()).
+#'
+#' The cells carry only the indicators published as means. A median (outage
+#' duration, outage losses, days to a water or internet connection) cannot be
+#' rebuilt from cell means, so it is not in the cells: the published tables
+#' keep their templates' firm-level medians (each economy, survey year, sector,
+#' size and region, from at least MIN_RESPONDENTS firms that answered; the same
+#' figures the repository's data/processed tables already publish), and a
+#' figure the app works out from the cells shows the median as not available.
+#'
+#' @param firms Firm rows (processed.parquet)
+#' @param templates The firm-level tables (data/processed), by name
+#' @param min_cell Smallest cell that may be published
+#' @return list(cells, tables, stages (firms kept at each pooling stage),
+#'   dropped (firms left out), firms, blanked (indicator values blanked))
+#' @export
+build_public_set <- function(firms, templates, min_cell) {
+  indicators <- setdiff(indicator_columns(firms), MEDIAN_COLUMNS)
+  pooled <- pool_firms(firms, min_cell)
+  cells <- collapse_cells(pooled$kept, indicators)
+  answered <- function(x) sum(as.matrix(x[grep("__n$", names(x))]) > 0)
+  before <- answered(cells)
+  cells <- suppress_small_items(cells, min_cell)
+  list(
+    cells = cells,
+    tables = build_public_tables(cells, templates),
+    stages = tabulate(pooled$kept$pooled + 1L, nbins = length(WITHHOLD_STAGES)),
+    dropped = nrow(pooled$dropped),
+    firms = nrow(firms),
+    blanked = before - answered(cells)
+  )
+}
+
+#' The answers the public data publishes, as firm rows
+#'
+#' The firms pool_firms() keeps (with the attributes it withholds blanked), each
+#' answer kept only where at least `min_cell` firms of its cell gave one, as
+#' suppress_small_items() does, and the medians blank (they are not in the
+#' cells). Every mean the aggregated mode shows is the firm-level weighted mean
+#' over these rows; the tests and scripts/view_figures_report.R check that.
+#'
+#' @param firms Firm rows
+#' @param min_cell Smallest cell that may be published
+#' @return Firm rows
+#' @export
+published_answers <- function(firms, min_cell) {
+  kept <- pool_firms(firms, min_cell)$kept
+  key <- cell_key(kept, c(CELL_KEYS, "pooled"))
+  w_all <- firm_weights(kept)
+  for (col in indicator_columns(kept)) {
+    if (col %in% MEDIAN_COLUMNS) {
+      kept[[col]] <- NA_real_
+      next
+    }
+    x <- suppressWarnings(as.numeric(kept[[col]]))
+    w <- w_all
+    if (paste0(col, "__w") %in% names(kept)) {
+      w <- suppressWarnings(as.numeric(kept[[paste0(col, "__w")]]))
+      w[is.na(w)] <- 0
+    }
+    ok <- !is.na(x) & w > 0
+    n <- ave(as.integer(ok), key, FUN = sum)
+    kept[[col]][ok & n < min_cell] <- NA
+  }
+  kept
 }

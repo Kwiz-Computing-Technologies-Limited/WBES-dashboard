@@ -5,6 +5,10 @@
 
 options(box.path = here::here())
 
+# A handful of made-up firms: the 30-respondent minimum is lowered to 1 here,
+# except in the test of that minimum.
+withr::local_options(wbes.min_respondents = 1L)
+
 box::use(
   testthat[test_that, expect_equal, expect_true, expect_false],
   app/logic/public_data[suppress_small_items, aggregate_cells, public_table],
@@ -49,6 +53,18 @@ test_that("cells with survey weight sums give survey-weighted aggregates", {
   expect_equal(agg$credit, (50 * 60 + 20 * 10 + 80 * 30) / 100)
   expect_equal(agg$exports, (30 * 20 + 40 * 40) / 60)   # the blanked cell is out
   expect_equal(suppress_small_items(w, 5)$exports__w[1], 0)
+})
+
+test_that("an aggregate answered by fewer than 30 firms over its cells is blank", {
+  withr::local_options(wbes.min_respondents = 30L)
+  big <- cells()
+  big$credit__n <- c(16L, 10L, 5L)      # 31 answered credit; 20 answered exports
+  big$exports__n <- c(10L, 5L, 5L)
+  agg <- aggregate_cells(big, c("country", "year"))
+  expect_equal(agg$credit, (50 * 16 + 20 * 10 + 80 * 5) / 31)
+  expect_true(is.na(agg$exports))
+  expect_equal(aggregate_cells(big, c("country", "year"), min_n = 20)$exports,
+               (10 * 10 + 30 * 5 + 40 * 5) / 20)
 })
 
 test_that("a withheld key is left out of that breakdown, as in the app's filters", {

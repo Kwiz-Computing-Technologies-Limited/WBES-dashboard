@@ -15,7 +15,8 @@ box::use(
   logger[log_info, log_warn],
   stats[setNames],
   utils[download.file, URLencode],
-  httr[GET, add_headers, write_disk, timeout, status_code, content]
+  httr[GET, add_headers, write_disk, timeout, status_code, content],
+  app/logic/indicator_methods[MEDIAN_COLUMNS]
 )
 
 ARTIFACT_SUBDIR <- "processed"
@@ -85,6 +86,28 @@ expand_cells <- function(cells) {
   }
   rownames(out) <- NULL
   out
+}
+
+#' The aggregated mode's stand-in rows
+#'
+#' The expanded cells (expand_cells(), with current column names), with every
+#' median the data has as a blank column. Cells hold means, and a median cannot
+#' be rebuilt from means, so the cells leave the medians out
+#' (public_data$build_public_set(); cells from older builds carried their means,
+#' which are blanked here): a figure the app works out from these rows shows a
+#' median as not available, never a mean in its place.
+#'
+#' @param cells Data frame read from processed_cells.parquet
+#' @param latest The latest table loaded with the cells (its columns say which
+#'   medians the data has)
+#' @return Data frame with one row per (retained) firm
+#' @export
+aggregated_rows <- function(cells, latest = NULL) {
+  rows <- fix_legacy_columns(expand_cells(cells))
+  for (col in intersect(MEDIAN_COLUMNS, union(names(latest), names(rows)))) {
+    rows[[col]] <- rep(NA_real_, nrow(rows))
+  }
+  rows
 }
 
 #' Strip query strings from any URL in a message before it is logged
@@ -346,9 +369,8 @@ load_precomputed <- function(data_path = here("data")) {
     result$firm_data_mode <- "firm"
     log_info(sprintf("  loaded processed (%d rows)", nrow(result$processed)))
   } else if (file.exists(cells_path)) {
-    result$processed <- fix_legacy_columns(
-      expand_cells(read_parquet(cells_path, as_data_frame = TRUE))
-    )
+    result$processed <- aggregated_rows(read_parquet(cells_path, as_data_frame = TRUE),
+                                        result$latest)
     result$firm_data_mode <- "aggregated"
     log_info(sprintf("  loaded processed from aggregated cells (%d rows)", nrow(result$processed)))
   } else {
