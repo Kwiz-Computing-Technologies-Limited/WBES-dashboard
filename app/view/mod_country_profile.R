@@ -12,6 +12,7 @@ box::use(
   leaflet[leafletOutput, renderLeaflet],
   stats[setNames, reorder],
   utils[write.csv],
+  app/logic/kpi_tiles[kpi_figure],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
@@ -638,7 +639,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       # For firms surveyed, use sample_size from the aggregated data
       firms_val <- if (!is.null(d$sample_size) && length(d$sample_size) > 0 && !is.na(d$sample_size[1])) {
-        format(round(d$sample_size[1]), big.mark = ",")
+        round(d$sample_size[1])
       } else {
         "N/A"
       }
@@ -713,7 +714,7 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
             ),
             column(2,
               tags$div(class = "kpi-box kpi-box-success",
-                tags$div(class = "kpi-value", firms_val),
+                kpi_figure(firms_val),
                 tags$div(class = "kpi-label", "Firms Surveyed")
               )
             )

@@ -14,6 +14,7 @@ box::use(
   DT[DTOutput, renderDT, datatable, formatRound],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/informal_data[INFORMAL_INDICATORS],
+  app/logic/kpi_tiles[kpi_figure],
   app/logic/informal_charts[informal_tables, informal_surveys_in_view, informal_survey_bars,
                             informal_city_map, informal_headline]
 )
@@ -122,7 +123,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
       s <- surveys()
       tile <- function(value, label, cls = "") {
         column(2, tags$div(class = paste("kpi-box", cls),
-                           tags$div(class = "kpi-value", value),
+                           kpi_figure(value),
                            tags$div(class = "kpi-label", label)))
       }
       head <- lapply(HEADLINES, function(i) informal_headline(tables(), s, i))
@@ -134,9 +135,9 @@ server <- function(id, wbes_data, global_filters = NULL) {
           tile(nrow(s), "Surveys in view"),
           tile(length(unique(s$iso3)), "Economies", "kpi-box-coral"),
           tile(sum(s$cities), "City surveys", "kpi-box-warning"),
-          tile(format(sum(s$interviews), big.mark = ","), "Interviews", "kpi-box-success"),
-          tile(format(round(sum(s$est_businesses), -3), big.mark = ","), "Estimated businesses"),
-          tile(paste0(round(stats::median(s$year)), ""), "Median survey year", "kpi-box-coral")
+          tile(sum(s$interviews), "Interviews", "kpi-box-success"),
+          tile(round(sum(s$est_businesses), -3), "Estimated businesses"),
+          tile(round(stats::median(s$year)), "Median survey year", "kpi-box-coral")
         ),
         tags$p(class = "text-muted small mt-3 mb-1",
                "Typical survey (the median of the surveys in view, each its cities combined):"),

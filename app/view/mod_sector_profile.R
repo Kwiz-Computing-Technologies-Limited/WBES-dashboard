@@ -9,6 +9,7 @@ box::use(
   dplyr[filter, select, arrange, mutate, group_by, summarise, n],
   leaflet[leafletOutput, renderLeaflet],
   stats[setNames],
+  app/logic/kpi_tiles[kpi_figure],
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
@@ -452,7 +453,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
             ),
             column(6,
               tags$div(class = "kpi-box kpi-box-success",
-                tags$div(class = "kpi-value", format(firms_count, big.mark = ",")),
+                kpi_figure(firms_count),
                 tags$div(class = "kpi-label", "Total Firms")
               )
             )

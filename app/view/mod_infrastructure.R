@@ -424,6 +424,12 @@ server <- function(id, wbes_data, global_filters = NULL) {
     output$outage_productivity <- renderPlotly({
       req(filtered_data())
       data <- filtered_data()
+      # Only countries with both figures can be placed; plotly would drop the
+      # others with a warning on every render (an error in the browser tests,
+      # which run with warnings as errors).
+      data <- data[!is.na(data$power_outages_per_month) &
+                     !is.na(data$capacity_utilization_pct), , drop = FALSE]
+      req(nrow(data) >= 2)
       
       plot_ly(data,
               x = ~power_outages_per_month,
