@@ -64,6 +64,13 @@ test_that("a bundle holds every public and shared table as .rds, the same as its
   expect_true(all(c(bundle$APP_FILES, "app/main.R") %in% files))
   # no parquet: the app never needs arrow to read the bundle
   expect_false(any(grepl("[.]parquet$", files)))
+  # and the .rds tables hold plain R vectors, so reading them does not load arrow
+  skip_if_not_installed("processx")
+  out <- processx::run("Rscript", c("-e", paste(
+    "invisible(lapply(list.files('data/processed', '[.]rds$', full.names = TRUE), readRDS));",
+    "cat('arrow loaded:', isNamespaceLoaded('arrow'), '\\n')"
+  )), wd = stage, error_on_status = FALSE)
+  expect_true(grepl("arrow loaded: FALSE", out$stdout, fixed = TRUE), info = out$stderr)
 })
 
 test_that("a bundle is refused when a table is missing or firm-level data would go in", {

@@ -80,6 +80,10 @@ stage_public_bundle <- function(stage, root = ".") {
   file.copy(file.path(root, APP_FILES), stage)
   file.copy(file.path(root, "app"), stage, recursive = TRUE)
   # The public set goes where the app looks for its tables, as .rds.
+  # Plain R vectors: arrow otherwise hands back columns that stay backed by its
+  # own memory (ALTREP), and reading those from .rds loads arrow again.
+  old <- options(arrow.use_altrep = FALSE)
+  on.exit(options(old), add = TRUE)
   as_rds <- function(from, name) {
     table <- arrow::read_parquet(file.path(root, from, paste0(name, ".parquet")), as_data_frame = TRUE)
     saveRDS(table, file.path(out, paste0(name, ".rds")))
