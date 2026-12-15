@@ -16,6 +16,7 @@
 #     (firms in groups of fewer than 5 left out, answers given by fewer than 5
 #     firms of a group blanked), and each median equal to the firm data's where
 #     a published table holds the firms in view, N/A elsewhere.
+# ("economies" is how many economies in view have the figure, firm/aggregated.)
 # Each gap between the modes is then "suppression" (the public data's rules
 # explain it), "median N/A" (not in the public data for those filters), or
 # "DIFFERENT" (another statistic: a fault). It also says whether the app shows
@@ -110,6 +111,7 @@ by_definition <- function(rows, f, cols) {
 }
 
 avg <- function(v) { v <- v[!is.na(v)]; if (length(v)) mean(v) else NA_real_ }
+n_with <- function(cv, col) if (is.null(cv) || !col %in% names(cv)) 0L else sum(!is.na(cv[[col]]))
 same <- function(a, b, tol = 1e-6) (is.na(a) && is.na(b)) || (!is.na(a) && !is.na(b) && abs(a - b) <= tol * max(1, abs(b)))
 show <- function(x) if (is.na(x)) "N/A" else format(round(x, 2), big.mark = ",", nsmall = 0)
 
@@ -167,18 +169,21 @@ for (k in names(SETS)) {
     if (!c %in% cols) next
     med <- c %in% MEDIAN_COLUMNS
     exp_a <- if (med) { if (tbl) avg(ef$vals[[c]]) else NA_real_ } else avg(ea$vals[[c]])
-    rows[[length(rows) + 1]] <- list(nm, avg(cv_f[[c]]), avg(cv_a[[c]]), avg(ef$vals[[c]]), exp_a, med)
+    rows[[length(rows) + 1]] <- list(nm, avg(cv_f[[c]]), avg(cv_a[[c]]), avg(ef$vals[[c]]), exp_a, med,
+                                     n_with(cv_f, c), n_with(cv_a, c))
   }
   # every other indicator's average over the economies in view, tallied
   others <- setdiff(cols, NAMED)
   for (c in others) {
     med <- c %in% MEDIAN_COLUMNS
     exp_a <- if (med) { if (tbl) avg(ef$vals[[c]]) else NA_real_ } else avg(ea$vals[[c]])
-    rows[[length(rows) + 1]] <- list(paste0("~", c), avg(cv_f[[c]]), avg(cv_a[[c]]), avg(ef$vals[[c]]), exp_a, med)
+    rows[[length(rows) + 1]] <- list(paste0("~", c), avg(cv_f[[c]]), avg(cv_a[[c]]), avg(ef$vals[[c]]), exp_a, med,
+                                     n_with(cv_f, c), n_with(cv_a, c))
   }
   cat(sprintf("\n== %s (%s; published table: %s) ==\n", k, hf$years_text, if (tbl) "yes" else "no, from the firm rows"))
   for (n in notes) cat("   note:", n, "\n")
-  cat(sprintf("%-24s %12s %12s %10s %10s  %s\n", "figure", "firm", "aggregated", "firm=def", "agg=def", "verdict"))
+  cat(sprintf("%-24s %12s %12s %9s %8s %8s  %s\n", "figure", "firm", "aggregated", "economies", "firm=def",
+              "agg=def", "verdict"))
   for (r in rows) {
     fv <- r[[2]]; av <- r[[3]]; fd <- r[[4]]; ad <- r[[5]]; med <- r[[6]]
     f_ok <- same(fv, fd); a_ok <- same(av, ad)
@@ -189,7 +194,8 @@ for (k in names(SETS)) {
     if (!f_ok) verdict <- paste(verdict, "| FIRM NOT BY DEFINITION")
     tally[[length(tally) + 1]] <- data.frame(set = k, figure = r[[1]], verdict = verdict)
     if (!startsWith(r[[1]], "~") || !grepl("^same", verdict)) {
-      cat(sprintf("%-24s %12s %12s %10s %10s  %s\n", substr(r[[1]], 1, 24), show(fv), show(av),
+      econ <- if (length(r) >= 8) sprintf("%d/%d", r[[7]], r[[8]]) else ""
+      cat(sprintf("%-24s %12s %12s %9s %8s %8s  %s\n", substr(r[[1]], 1, 24), show(fv), show(av), econ,
                   if (f_ok) "yes" else "NO", if (a_ok) "yes" else "NO", verdict))
     }
   }

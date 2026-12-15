@@ -17,10 +17,11 @@
 #
 # The two data modes compute every figure the same way. Where the public
 # (aggregated) data cannot give the same number, mode_notes() says why, in one
-# line each, under the headline figures of both views:
+# line each, under the headline figures of both views, under the desktop
+# sidebar's filters (every page) and on the phone's Domains and Filters tabs:
 # - it leaves out firms in groups of fewer than 5 and blanks answers given by
-#   fewer than 5 firms of a group, so counts and averages can be a little lower
-#   or different;
+#   fewer than 5 firms of a group, so counts and averages can differ, most for
+#   questions few firms answer;
 # - a sector or size breakdown leaves out the firms whose sector or size it
 #   withholds (with how many);
 # - medians need each firm's answer: they come from the published tables, so a
@@ -163,7 +164,7 @@ view_scope <- function(filters = NULL) {
 PUBLIC_DATA_NOTE <- paste0(
   "Public data: firms in groups of fewer than ", MIN_CELL, " are left out, and an answer given ",
   "by fewer than ", MIN_CELL, " firms of a group is blanked, so counts and averages can differ ",
-  "slightly from the full survey data."
+  "from the full survey data, most for questions few firms answer."
 )
 
 #' The public data's one-line note on medians it cannot show

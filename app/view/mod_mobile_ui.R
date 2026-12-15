@@ -334,7 +334,8 @@ ui <- function(id) {
           f7Block(
             strong = TRUE,
             inset = TRUE,
-            tags$h3("Domain Analysis", class = "text-color-primary")
+            tags$h3("Domain Analysis", class = "text-color-primary"),
+            uiOutput(ns("data_notes_domains_mobile"))
           ),
 
           # Domain selection accordion
@@ -446,11 +447,12 @@ ui <- function(id) {
             )
           ),
 
-          # Active filters display
+          # Active filters display, and what the public data leaves out
           f7Block(
             strong = TRUE,
             inset = TRUE,
-            uiOutput(ns("active_filters_display"))
+            uiOutput(ns("active_filters_display")),
+            uiOutput(ns("data_notes_filters_mobile"))
           )
         )
       )
@@ -530,6 +532,16 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
       h <- headline()
       kpi_card("Indicators", h$indicators, h$labels$indicators, "#17a2b8")
     })
+
+    # With the public data, the same lines on the Domains and Filters tabs as
+    # under the headline figures (and in the desktop sidebar)
+    notes_ui <- function() {
+      lapply(headline()$notes, function(line) {
+        tags$p(class = "text-color-gray", style = "font-size: 12px; margin: 4px 0 0;", line)
+      })
+    }
+    output$data_notes_domains_mobile <- renderUI(tagList(notes_ui()))
+    output$data_notes_filters_mobile <- renderUI(tagList(notes_ui()))
 
     output$kpi_scope_mobile <- renderUI({
       h <- headline()
