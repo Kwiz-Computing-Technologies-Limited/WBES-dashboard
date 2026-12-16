@@ -14,12 +14,23 @@
 # - Survey years: the years of the surveys in view, first to last, and how many.
 # - Indicators: the indicators with a figure for at least one economy in view
 #   (each counted once: the World Bank code columns repeat named ones).
+#
+# The two data modes compute every figure the same way, from every firm, with
+# nothing left out or blanked. The public (aggregated) data holds group
+# averages, not firms, so the one thing it cannot give is a median for a view
+# no published table holds; mode_notes() says so, under the headline figures of
+# both views, under the desktop sidebar's filters (every page) and on the
+# phone's Domains and Filters tabs: medians need each firm's answer, so a view
+# worked out from the cells (a sector or size filter, All Years) shows them as
+# N/A.
 
 box::use(
   stats[na.omit, sd, median, var, ks.test],
   MASS[fitdistr],
-  app/logic/country_data[country_values, with_coordinates, year_choice],
+  app/logic/country_data[country_values, with_coordinates, year_choice, view_table],
   app/logic/firm_aggregates[indicator_columns],
+  app/logic/data_artifacts[is_aggregated],
+  app/logic/indicator_methods[MEDIAN_COLUMNS],
   app/logic/shared_filters[get_filter_choices],
   app/logic/custom_regions[get_region_choices],
   app/logic/custom_sectors[get_sector_choices]
@@ -143,12 +154,55 @@ view_scope <- function(filters = NULL) {
   paste0("Figures for the filters set, from ", surveys, ".")
 }
 
+#' The public data's one-line note on medians it cannot show
+#' @export
+MEDIAN_NOTE <- paste(
+  "Public data: medians (outage duration, outage losses, days to a water or internet",
+  "connection) show as N/A with these filters. A median needs each firm's answer, and the",
+  "public data holds group averages, from which a median cannot be worked out. They are shown",
+  "for each economy's latest survey or chosen survey years, with no sector or size filter,",
+  "from tables published with the data."
+)
+
+#' Whether the medians (outage duration, ...) have figures for these filters
+#'
+#' Always with the firm data. The public (aggregated) data has them only where
+#' a published table holds the firms the filters keep (country_data's
+#' view_table()); cells hold means, and a median cannot be rebuilt from them.
+#'
+#' @param data The app data list
+#' @param filters The filters
+#' @param group NULL, "firm_size" or "sector" (as country_values())
+#' @return TRUE or FALSE
+#' @export
+medians_available <- function(data, filters = NULL, group = NULL) {
+  if (!is_aggregated(data)) return(TRUE)
+  tbl <- view_table(or_default(filters), group)
+  !is.null(tbl) && !is.null(data[[tbl]])
+}
+
+#' Why a figure for these filters is not available
+#'
+#' Empty with the firm data. With the public (aggregated) data, which gives
+#' every mean and count exactly as the firm data does: that medians are not
+#' available, where no published table holds them.
+#'
+#' @param data The app data list
+#' @param filters The filters
+#' @return Character vector, one line per note
+#' @export
+mode_notes <- function(data, filters = NULL) {
+  if (is.null(data) || !is_aggregated(data)) return(character(0))
+  if (medians_available(data, or_default(filters))) character(0) else MEDIAN_NOTE
+}
+
 #' The headline figures, as both views show them
 #'
 #' @param data The app data list
 #' @param filters The filters
 #' @param cv view_data() for these filters (computed when not given)
-#' @return list(economies, firms, years, years_text, n_years, indicators, labels, scope)
+#' @return list(economies, firms, years, years_text, n_years, indicators, labels,
+#'   scope, notes (mode_notes()))
 #' @export
 headline_figures <- function(data, filters = NULL, cv = view_data(data, filters)) {
   years <- survey_years_in_view(data, filters, cv)
@@ -166,7 +220,8 @@ headline_figures <- function(data, filters = NULL, cv = view_data(data, filters)
       years = if (n_years == 1) "Survey year in view" else paste0("Survey years in view (", n_years, ")"),
       indicators = "Indicators with data in view"
     ),
-    scope = view_scope(filters)
+    scope = view_scope(filters),
+    notes = mode_notes(data, filters)
   )
 }
 

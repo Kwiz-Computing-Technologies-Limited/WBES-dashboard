@@ -2,7 +2,7 @@
 # Dashboard Overview Module
 
 box::use(
- shiny[moduleServer, NS, reactive, reactiveVal, req, tags, HTML, icon, div, h2, h3, h4, p, span, br,
+ shiny[moduleServer, NS, reactive, reactiveVal, req, tags, HTML, icon, div, h2, h3, h4, p, span, br, tagList,
        fluidRow, column, selectInput, sliderInput, actionButton, observeEvent, renderUI, uiOutput,
        updateSelectInput, invalidateLater, isolate, observe],
  shinyjs[useShinyjs, show, hide, runjs],
@@ -339,8 +339,11 @@ server <- function(id, wbes_data, global_filters = NULL) {
      kpi_tile(h$indicators, h$labels$indicators, "kpi-box-warning")
    })
 
+   # Which surveys are in view and, with the public data, why a figure can
+   # differ from the full survey data (view_figures$mode_notes())
    output$kpi_scope <- renderUI({
-     tags$p(class = "text-muted small mb-0", headline()$scope)
+     h <- headline()
+     tagList(lapply(c(h$scope, h$notes), function(line) tags$p(class = "text-muted small mb-0", line)))
    })
 
    output$world_map <- renderLeaflet({

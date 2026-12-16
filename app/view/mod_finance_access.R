@@ -12,11 +12,8 @@ box::use(
   stats[setNames],
   utils[head],
   utils[write.csv],
-  app/logic/shared_filters[apply_common_filters],
-  app/logic/data_artifacts[is_aggregated, withheld_note],
   app/logic/country_data[country_values, firm_rows, with_coordinates],
   app/logic/firm_aggregates[group_means],
-  app/logic/custom_regions[filter_by_region],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/survey_charts[loan_reasons_chart, loan_decision_chart]
@@ -192,8 +189,7 @@ ui <- function(id) {
               "owner (coral) and without one (teal), in the twelve countries where that gap is",
               "widest. Leave Ownership on All to see both."
             )
-          ),
-          uiOutput(ns("withheld_note"))
+          )
         )
       )
     )
@@ -260,8 +256,7 @@ ui <- function(id) {
             ns, "loan_decision_days", height = "350px", title = "Days to a Loan Decision",
             description = paste(
               "Average days from a loan application to the lender's decision, for the 20 countries",
-              "in view with the longest waits. Asked in surveys from 2023 onwards; a country needs",
-              "at least 30 applicants who answered."
+              "in view with the longest waits. Asked in surveys from 2023 onwards."
             )
           )
         )
@@ -300,29 +295,6 @@ server <- function(id, wbes_data, global_filters = NULL) {
     country_data <- reactive({
       req(filtered_data())
       group_means(filtered_data(), "country", FINANCE_INDICATORS, carry = "region")
-    })
-
-    # Public data: the ownership split (and any sector/size selection) cannot
-    # include firms whose groups were too small to publish by that attribute.
-    output$withheld_note <- renderUI({
-      req(wbes_data())
-      if (!is_aggregated(wbes_data())) return(NULL)
-      filters <- if (!is.null(global_filters)) global_filters() else list()
-      active <- function(x) !is.null(x) && length(x) > 0 && !all(x %in% c("all", "", NA))
-      # The ownership split (and the page's ownership selector) always applies;
-      # sector and size only through the global filters.
-      dims <- c("female_ownership",
-                if (active(filters$sector)) "sector",
-                if (active(filters$firm_size)) "firm_size")
-      scope <- apply_common_filters(
-        wbes_data()$processed,
-        region_value = filters$region, income_value = filters$income,
-        year_value = filters$year, custom_regions = filters$custom_regions,
-        filter_by_region_fn = filter_by_region
-      )
-      note <- withheld_note(scope, dims)
-      if (is.null(note)) return(NULL)
-      tags$p(class = "text-muted small mb-0", icon("info-circle"), " ", note)
     })
 
     # Interactive Map: country values for the sidebar filters

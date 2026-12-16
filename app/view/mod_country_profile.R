@@ -1399,10 +1399,9 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
         iso3_code <- country_mapping$iso3c[1]
 
         if (!is.na(iso3_code)) {
-          box::use(wbstats[wb_data])
 
           # Fetch GDP per capita growth for the same period
-          gdp_data <- wb_data(
+          gdp_data <- wbstats::wb_data(
             indicator = "NY.GDP.PCAP.KD.ZG",
             country = iso3_code,
             start_date = wbes_years[1],
@@ -1889,10 +1888,9 @@ server <- function(id, wbes_data, global_filters = NULL, wb_prefetched_data = NU
 
       # Fetch time series data
       tryCatch({
-        box::use(wbstats[wb_data])
         current_year <- as.integer(format(Sys.Date(), "%Y"))
 
-        trend_data <- wb_data(
+        trend_data <- wbstats::wb_data(
           indicator = c("NY.GDP.PCAP.KD.ZG", "FP.CPI.TOTL.ZG"),
           country = iso3_code,
           start_date = current_year - 10,

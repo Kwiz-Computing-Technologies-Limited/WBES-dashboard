@@ -5,7 +5,8 @@ box::use(
   shiny[moduleServer, NS, tags, icon, div, h2, h3, h4, h5, p, span, strong, a, br, hr,
         fluidRow, column, HTML, renderUI, uiOutput],
   bslib[card, card_header, card_body],
-  app/logic/view_figures[dataset_figures]
+  app/logic/view_figures[dataset_figures],
+  app/logic/data_artifacts[is_aggregated]
 )
 
 #' @export
@@ -229,7 +230,11 @@ server <- function(id, wbes_data = NULL) {
         tags$li(tags$strong("Methodology:"), " Stratified random sampling with sampling weights"),
         tags$li(tags$strong("Figures:"), paste(
           " survey-weighted means, or medians where the World Bank publishes medians;",
-          "each needs at least 30 firms that answered")),
+          "every figure is shown, however few firms answered")),
+        if (!is.null(d) && is_aggregated(d)) tags$li(tags$strong("Public data:"),
+          " every firm, in group averages that give the same means and counts as the full",
+          " survey data. Medians come from its published economy tables, as a median cannot",
+          " be worked out from group averages."),
         if (!is.null(inf)) tags$li(tags$strong("Informal sector:"), sprintf(paste(
           " the World Bank's Informal Sector Enterprise Surveys (raw database of 20 November 2026):",
           "%s interviews with unregistered businesses in %s cities (%s city surveys) of %s",

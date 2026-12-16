@@ -13,7 +13,7 @@ box::use(
   app/logic/shared_filters[apply_common_filters],
   app/logic/custom_regions[filter_by_region],
   app/logic/country_data[country_values, with_coordinates],
-  app/logic/view_figures[domain_figures, shown],
+  app/logic/view_figures[domain_figures, shown, medians_available],
   app/logic/wbes_map[create_wbes_map, get_country_coordinates],
   app/logic/chart_utils[chart_download_button, create_chart_caption, map_with_caption],
   app/logic/survey_charts[electricity_source_pie, infra_problems_chart, infra_region_heatmap,
@@ -297,9 +297,14 @@ server <- function(id, wbes_data, global_filters = NULL) {
     output$kpi_duration <- renderUI({
       req(filtered_data())
       avg <- domain_figures(filtered_data())$outage_duration
+      filters <- if (!is.null(global_filters)) global_filters() else NULL
       tags$div(class = "kpi-box kpi-box-coral",
         tags$div(class = "kpi-value", shown(avg, "h")),
-        tags$div(class = "kpi-label", "Outage Duration (median)")
+        tags$div(class = "kpi-label", "Outage Duration (median)"),
+        # the public data has medians only in its published tables (view_figures)
+        if (!medians_available(wbes_data(), filters)) {
+          tags$div(class = "kpi-label small", "Not in the public data for these filters")
+        }
       )
     })
     

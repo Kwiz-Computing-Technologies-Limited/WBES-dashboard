@@ -2,13 +2,15 @@
 # World Bank API Integration - Core API functions
 # Uses wbstats package to fetch World Bank data
 
+# wbstats and countrycode are called as wbstats:: and countrycode:: rather than
+# imported: box::use() of a package loads every object it exports, and theirs
+# include large data tables (about 33 MB together) that the app would hold from
+# start-up whether or not it ever calls the World Bank.
 box::use(
-  wbstats[wb_cachelist, wb_data, wb_search],
   dplyr[...],
   tidyr[...],
   stats[na.omit],
   logger[log_info, log_warn, log_error],
-  countrycode[countrycode],
   here[here]
 )
 
@@ -24,7 +26,7 @@ get_wb_income_classifications <- function() {
 
   tryCatch({
     # Get country metadata from World Bank cache
-    wb_countries <- wb_cachelist$countries
+    wb_countries <- wbstats::wb_cachelist$countries
 
     # Filter and select relevant columns
     income_data <- wb_countries |>
@@ -88,7 +90,7 @@ get_wb_income_classifications_historical <- function(start_year = 2006, end_year
   tryCatch({
     # Fetch GNI per capita (Atlas method) - used for income classification
     # NY.GNP.PCAP.CD is GNI per capita, Atlas method (current US$)
-    gni_data <- wb_data(
+    gni_data <- wbstats::wb_data(
       indicator = "NY.GNP.PCAP.CD",
       start_date = start_year,
       end_date = end_year,
@@ -209,7 +211,7 @@ map_wbes_countries_to_iso3 <- function(wbes_countries) {
     mutate(
       iso3c = if_else(
         is.na(iso3c),
-        countrycode(
+        countrycode::countrycode(
           country,
           origin = "country.name",
           destination = "iso3c",
@@ -348,7 +350,7 @@ fetch_wb_indicator <- function(indicator_code, start_year = 2006, end_year = for
   log_info(sprintf("Fetching WB indicator: %s (%s-%s)", indicator_code, start_year, end_year))
 
   tryCatch({
-    indicator_data <- wb_data(
+    indicator_data <- wbstats::wb_data(
       indicator = indicator_code,
       start_date = start_year,
       end_date = end_year
@@ -376,7 +378,7 @@ search_wb_indicators <- function(keyword) {
   log_info(sprintf("Searching WB indicators for: %s", keyword))
 
   tryCatch({
-    results <- wb_search(pattern = keyword)
+    results <- wbstats::wb_search(pattern = keyword)
     log_info(sprintf("Found %d matching indicators", nrow(results)))
     return(results)
 
@@ -481,7 +483,7 @@ if (is.null(indicators)) {
 
   tryCatch({
     # Fetch all indicators in one call
-    wb_result <- wb_data(
+    wb_result <- wbstats::wb_data(
       indicator = indicator_codes,
       country = iso3_codes,
       start_date = start_year,
@@ -574,7 +576,7 @@ get_wb_country_context <- function(iso3_code, indicators = NULL, target_year = N
 
     # Try batch fetch first
     fetch_result <- tryCatch({
-      wb_data(
+      wbstats::wb_data(
         indicator = category_codes,
         country = iso3_code,
         start_date = start_year,
@@ -599,7 +601,7 @@ get_wb_country_context <- function(iso3_code, indicators = NULL, target_year = N
       # Fallback: fetch each indicator individually
       for (code in category_codes) {
         single_result <- tryCatch({
-          wb_data(
+          wbstats::wb_data(
             indicator = code,
             country = iso3_code,
             start_date = start_year,

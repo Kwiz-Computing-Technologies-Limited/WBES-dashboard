@@ -1,9 +1,9 @@
 # tests/testthat/test-informal_data.R
 # The informal-sector tables (Phase 2, defaults Jean approved on 8 Dec 2026):
-# survey-weighted estimates with design-based standard errors, published only
-# with at least 30 answers and an effective sample of 30, for cities and for a
-# survey's cities together, never for countries, and kept apart from the
-# formal tables.
+# survey-weighted estimates with design-based standard errors, every one
+# published however few businesses answered (Jean, 15 Dec 2026; a small
+# effective sample is marked low precision), for cities and for a survey's
+# cities together, never for countries, and kept apart from the formal tables.
 
 options(box.path = here::here())
 
@@ -40,9 +40,10 @@ test_that("weights and non-answers are handled", {
   expect_equal(r$n_eff, 16 / 10)
 })
 
-test_that("a figure needs 30 answers and an effective sample of 30; under 50 it is flagged", {
-  expect_equal(informal_status(c(29, 30, 100, 100, 100), c(29, 30, 29, 49, 50)),
-               c("suppressed", "low precision", "suppressed", "low precision", "ok"))
+test_that("every figure is published, however few answered; under 50 it is flagged", {
+  expect_equal(informal_status(c(1, 29, 30, 100, 100, 100), c(1, 29, 30, 29, 49, 50)),
+               c("low precision", "low precision", "low precision", "low precision",
+                 "low precision", "ok"))
 })
 
 raw <- function(n = 40) {
@@ -75,15 +76,15 @@ test_that("answers are recoded: 1 yes, 2 no, negative codes and skipped question
                c("1 person", "2 people", "3 to 4 people", "5 or more people"))
 })
 
-test_that("estimates come for each city and for all surveyed cities, and small groups are hidden", {
+test_that("estimates come for each city and for all surveyed cities, small groups included", {
   r <- raw(80)
   e <- informal_estimates(informal_frame(r), informal_design(r),
                           list(size_band = as.character(size_band(informal_frame(r)$workers))))
   expect_setequal(unique(e$city), c("Alpha", "Beta", ALL_CITIES))
-  hidden <- e$status == "suppressed"
-  expect_true(all(is.na(e$est[hidden])))
-  expect_true(all(e$n[!hidden] >= 30))
-  expect_true(any(hidden))   # each size band within a city has 10 businesses
+  # nothing suppressed: every figure with an answer has its estimate
+  expect_false(any(e$status == "suppressed"))
+  expect_true(all(!is.na(e$est[e$n > 0])))
+  expect_true(any(e$n < 30))   # each size band within a city has 10 businesses, and is shown
   expect_equal(survey_label("Testland2024"), "Testland 2024")
   expect_equal(survey_year("Lao PDR2019"), 2019L)
 })
@@ -92,7 +93,7 @@ test_that("estimates come for each city and for all surveyed cities, and small g
 
 path <- function(f) here::here("data/processed", paste0(f, ".parquet"))
 
-test_that("the committed informal tables are aggregates only, and publish nothing thin", {
+test_that("the committed informal tables are aggregates only, and suppress nothing", {
   skip_if_not(file.exists(path("informal_estimates")), "informal tables not built")
   e <- arrow::read_parquet(path("informal_estimates"))
   s <- arrow::read_parquet(path("informal_surveys"))
@@ -100,10 +101,9 @@ test_that("the committed informal tables are aggregates only, and publish nothin
   for (tbl in list(e, s, cty)) {
     expect_false(any(c("idstd", "id_square", "id_cluster", "wweak", "wmedian", "a12", "a2") %in% names(tbl)))
   }
-  pub <- !is.na(e$est)
-  expect_true(all(e$n[pub] >= 30))
-  expect_true(all(e$n_eff[pub] >= 30))
-  expect_true(all(e$status[pub] %in% c("ok", "low precision")))
+  # every figure with an answer is published, however few answered
+  expect_true(all(!is.na(e$est[e$n > 0])))
+  expect_true(all(e$status %in% c("ok", "low precision")))
   expect_true(all(e$indicator %in% INFORMAL_INDICATORS$indicator))
   expect_true(all(s$survey %in% e$survey[e$city == ALL_CITIES]))
   expect_false(any(is.na(cty$lat)))

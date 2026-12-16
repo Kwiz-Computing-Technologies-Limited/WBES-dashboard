@@ -1,52 +1,55 @@
 # tests/testthat/test-aggregated_data.R
-# The public aggregated mode (WBES_DATA_MODE=aggregated): cells expand to
-# stand-in rows that reproduce group means, carry a marker, and report how many
-# firms a breakdown leaves out. Synthetic cells only, so it runs without data.
+# The public aggregated mode (WBES_DATA_MODE=aggregated): the cells are the
+# app's stand-in for the firm table, one row each, marked by `cell_id`, and
+# group means over them equal the firm-level ones. Synthetic cells only, so it
+# runs without data.
 
 options(box.path = here::here())
 
 box::use(
-  testthat[test_that, expect_equal, expect_true, expect_false, expect_null, expect_match],
-  app/logic/data_artifacts[expand_cells, is_aggregated, finish_etl_data,
-                           withheld_firms, withheld_note]
+  testthat[test_that, expect_equal, expect_true, expect_false, expect_null],
+  app/logic/data_artifacts[aggregated_rows, is_aggregated, finish_etl_data],
+  app/logic/firm_aggregates[group_means, indicator_columns]
 )
 
-# Two published cells for Kenya plus one pooled cell (sector withheld) and one
-# pooled further (sector and size withheld), as build_public_cells.R writes them.
+# Four cells for Kenya, as build_public_cells.R writes them: one firm's cell
+# included, and firms with no sector or size recorded in cells of their own.
 sample_cells <- function() {
   data.frame(
     country = "Kenya", year = 2018,
     sector = c("Retail", "Food", NA, NA),
     firm_size = c("Small", "Small", "Medium", NA),
     female_ownership = c(TRUE, FALSE, FALSE, NA),
-    pooled = c(0L, 0L, 1L, 2L),
-    n_firms = c(6L, 10L, 5L, 5L),
+    n_firms = c(6L, 10L, 5L, 1L),
     credit = c(40, 70, 20, 90),
-    credit__n = c(5L, 10L, 4L, 2L),
+    credit__n = c(5L, 10L, 4L, 1L),
+    credit__w = c(10, 30, 8, 2),
+    outage_duration_hrs = c(1, 2, 3, 4),
     stringsAsFactors = FALSE
   )
 }
 
-test_that("expand_cells gives one row per firm with the answered count non-missing", {
-  rows <- expand_cells(sample_cells())
-  expect_equal(nrow(rows), 26L)
-  answered <- tapply(!is.na(rows$credit), rows$cell_id, sum)
-  expect_equal(as.integer(answered), c(5L, 10L, 4L, 2L))
+test_that("the stand-in is one row per cell, marked, with medians blank", {
+  rows <- aggregated_rows(sample_cells())
+  expect_equal(nrow(rows), 4L)
+  expect_equal(rows$cell_id, 1:4)
+  expect_true(all(is.na(rows$outage_duration_hrs)))   # a median: not from means
+  # counts and weight sums are not indicators
+  expect_equal(sort(indicator_columns(rows)), c("credit", "outage_duration_hrs"))
 })
 
-test_that("expanded rows reproduce the firm-level mean of any cell union", {
-  cells <- sample_cells()
-  rows <- expand_cells(cells)
-  firm_mean <- sum(cells$credit * cells$credit__n) / sum(cells$credit__n)
-  expect_equal(mean(rows$credit, na.rm = TRUE), firm_mean)
-  retail_food <- rows[!is.na(rows$sector), ]
-  expect_equal(mean(retail_food$credit, na.rm = TRUE), (40 * 5 + 70 * 10) / 15)
-})
-
-test_that("expanded rows are marked with the cell they came from", {
-  rows <- expand_cells(sample_cells())
-  expect_true("cell_id" %in% names(rows))
-  expect_false(any(grepl("__n$", names(rows))))
+test_that("group means over cells equal the firm-level weighted means and counts", {
+  rows <- aggregated_rows(sample_cells())
+  g <- group_means(rows, "country")
+  expect_equal(g$credit, (40 * 10 + 70 * 30 + 20 * 8 + 90 * 2) / 50)
+  expect_equal(g$sample_size, 22L)                    # the firms, not the cells
+  # plain (unweighted) means count each answering firm once
+  u <- group_means(rows, "country", "credit", weighted = FALSE)
+  expect_equal(u$credit, (40 * 5 + 70 * 10 + 20 * 4 + 90 * 1) / 20)
+  # a breakdown leaves out the cells whose key is missing, as firm filters do
+  by_sector <- group_means(rows, "sector")
+  expect_equal(by_sector$sample_size[by_sector$sector == "Food"], 10L)
+  expect_true(all(is.na(group_means(rows, "country")$outage_duration_hrs)))
 })
 
 test_that("only an explicit aggregated mode counts as aggregated", {
@@ -62,25 +65,4 @@ test_that("the full-ETL fallback is marked as firm-level data", {
   expect_null(etl$raw)
   expect_null(etl$wb_macro)
   expect_equal(finish_etl_data(list(processed = NULL))$firm_data_mode, "none")
-})
-
-test_that("withheld_firms counts the firms each breakdown leaves out", {
-  rows <- expand_cells(sample_cells())
-  expect_equal(withheld_firms(rows, "sector"), 10L)          # both pooled cells
-  expect_equal(withheld_firms(rows, "firm_size"), 5L)        # only the stage-2 cell
-  expect_equal(withheld_firms(rows, "female_ownership"), 0L)
-  # Real firm rows have no pooling at all.
-  expect_equal(withheld_firms(data.frame(sector = "Retail"), "sector"), 0L)
-})
-
-test_that("withheld_note reports the count and share, or nothing", {
-  rows <- expand_cells(sample_cells())
-  note <- withheld_note(rows, "sector")
-  expect_match(note, "10 of 26 firms")
-  expect_match(note, "38.5%")
-  expect_match(note, "by sector")
-  # Sector withholds more firms than size, so a combined breakdown uses it.
-  expect_match(withheld_note(rows, c("sector", "firm_size")), "10 of 26")
-  expect_null(withheld_note(rows, "female_ownership"))
-  expect_null(withheld_note(rows, character(0)))
 })

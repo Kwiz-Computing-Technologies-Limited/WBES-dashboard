@@ -153,7 +153,7 @@ server <- function(id, wbes_data, global_filters = NULL) {
                                    abs(r$years_apart[1]))))
       }
       r <- r[r$shown, , drop = FALSE]
-      if (nrow(r) == 0) return(empty_chart("Too few answers on one side or the other to compare"))
+      if (nrow(r) == 0) return(empty_chart("No answers on one side or the other to compare"))
       r$label <- MATCHED_QUESTIONS$label[match(r$question, MATCHED_QUESTIONS$informal)]
       r$label <- factor(r$label, levels = rev(MATCHED_QUESTIONS$label[MATCHED_QUESTIONS$label %in% r$label]))
       bar <- function(p, x, lo, hi, name, colour) {

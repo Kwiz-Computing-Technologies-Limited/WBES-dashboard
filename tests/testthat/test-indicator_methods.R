@@ -1,8 +1,9 @@
 # tests/testthat/test-indicator_methods.R
 # The rules that follow the World Bank's own method (Indicator Descriptions,
-# 26 Oct 2026) and Jean's 30-respondent rule for the public site (8 Dec 2026):
+# 26 Oct 2026):
 # - medians where the World Bank publishes medians, computed as Stata does;
-# - at least 30 respondents behind every figure;
+# - every figure shown however few firms answered (Jean, 15 Dec 2026; the
+#   30-respondent minimum of 8 Dec 2026 is gone);
 # - the water questions of older surveys (manufacturers only) never merged with
 #   the newer all-firm ones;
 # - follow-up questions weighted with their follow-up weights;
@@ -12,8 +13,7 @@ options(box.path = here::here())
 
 box::use(
   testthat[test_that, expect_equal, expect_true, expect_false, expect_setequal, expect_match],
-  app/logic/indicator_methods[INDICATOR_METHODS, MEDIAN_COLUMNS, MIN_RESPONDENTS, min_respondents,
-                              indicator_statistic, method_note],
+  app/logic/indicator_methods[INDICATOR_METHODS, MEDIAN_COLUMNS, indicator_statistic, method_note],
   app/logic/firm_aggregates[group_means, weighted_median],
   app/logic/wbes_data[add_followup_weights, FOLLOWUP_WEIGHT]
 )
@@ -50,7 +50,6 @@ firms <- function(n_a = 40, n_b = 29) {
 }
 
 test_that("a median column gets the weighted median, the rest the weighted mean", {
-  withr::local_options(wbes.min_respondents = 1L)
   d <- firms()
   g <- group_means(d, "country")
   a <- d[d$country == "A", ]
@@ -64,7 +63,6 @@ test_that("a median column gets the weighted median, the rest the weighted mean"
 })
 
 test_that("cells of the public stand-in hold means, so medians from them are blank", {
-  withr::local_options(wbes.min_respondents = 1L)
   d <- firms()
   d$cell_id <- seq_len(nrow(d))
   g <- group_means(d, "country")
@@ -72,21 +70,20 @@ test_that("cells of the public stand-in hold means, so medians from them are bla
   expect_false(any(is.na(g$power_outages_per_month)))
 })
 
-test_that("a figure needs at least 30 respondents", {
-  withr::local_options(wbes.min_respondents = NULL)
-  withr::local_envvar(WBES_MIN_RESPONDENTS = NA)
-  expect_equal(MIN_RESPONDENTS, 30L)
-  expect_equal(min_respondents(), 30L)
-  g <- group_means(firms(n_a = 30, n_b = 29), "country")
+test_that("every figure is shown however few firms answered; blank only when none did", {
+  # no minimum count (Jean, 15 Dec 2026): the old rule of 30 is gone from the code
+  src <- paste(readLines(here::here("app/logic/indicator_methods.R")), collapse = "\n")
+  expect_false(grepl("MIN_RESPONDENTS <-|min_respondents <- function", src))
+  g <- group_means(firms(n_a = 30, n_b = 1), "country")
   expect_false(is.na(g$power_outages_per_month[g$country == "A"]))   # 30 answered
-  expect_true(is.na(g$power_outages_per_month[g$country == "B"]))    # 29 answered
-  # counted per question: 30 firms, but only 29 answered this one
+  expect_false(is.na(g$power_outages_per_month[g$country == "B"]))   # one firm answered
+  expect_equal(g$sample_size[g$country == "B"], 1L)
+  # counted per question: a figure is blank only when no firm answered it
   d <- firms(n_a = 30, n_b = 0)
-  d$power_outages_per_month[1] <- NA
-  expect_true(is.na(group_means(d, "country")$power_outages_per_month))
-  # countries averaged into a region are not firms; one country is enough
-  expect_false(is.na(group_means(data.frame(region = "R", x = 3), "region", "x",
-                                 weighted = FALSE, min_n = 1)$x))
+  d$power_outages_per_month <- NA_real_
+  out <- group_means(d, "country")
+  expect_true(is.na(out$power_outages_per_month))
+  expect_false(is.na(out$outage_duration_hrs))
 })
 
 test_that("the water questions of older and newer surveys stay apart", {
@@ -114,7 +111,6 @@ test_that("every indicator in the method table is built by the ETL", {
 })
 
 test_that("follow-up questions are weighted with their follow-up weight", {
-  withr::local_options(wbes.min_respondents = 1L)
   d <- data.frame(
     country = "Bangladesh", country_code = c("BGD", "BGD", "BGD", "KEN"), year = c(2022, 2022, 2022, 2025),
     sample_weight = c(1, 1, 1, 1),

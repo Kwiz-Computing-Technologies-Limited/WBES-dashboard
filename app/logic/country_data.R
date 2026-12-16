@@ -39,6 +39,36 @@ year_choice <- function(year) {
   list(mode = "years", years = years)
 }
 
+#' The precomputed table that holds exactly the firms the filters keep
+#'
+#' Each economy's latest survey with no sector or size filter is the latest
+#' table; with a size (or sector) breakdown, country_size (or country_sector);
+#' chosen survey years with no sector or size filter, country_panel. Anything
+#' else (All Years, a sector or size filter, custom sector groups, several
+#' breakdowns) is worked out from the firm rows.
+#'
+#' @param filters The sidebar filters (NULL for none)
+#' @param group NULL, "firm_size" or "sector" (as country_values())
+#' @return The table's name, or NULL when the figures come from firm rows
+#' @export
+view_table <- function(filters = NULL, group = NULL) {
+  f <- if (is.null(filters)) list() else filters
+  yc <- year_choice(f$year)
+  sector_on <- is_active(f$sector)
+  size_on <- is_active(f$firm_size)
+  group_key <- if (is.null(group)) "country" else if (length(group) == 1) group else "several"
+  if (yc$mode == "latest") {
+    return(switch(group_key,
+      country = if (!sector_on && !size_on) "latest",
+      firm_size = if (!sector_on) "country_size",
+      sector = if (!size_on && !(sector_on && grepl("^custom:", f$sector[1]))) "country_sector",
+      NULL
+    ))
+  }
+  if (yc$mode == "years" && is.null(group) && !sector_on && !size_on) return("country_panel")
+  NULL
+}
+
 #' Country values for the sidebar filters
 #'
 #' @param data The app data list (latest, country_panel, country_size,
@@ -77,18 +107,12 @@ country_values <- function(data, filters = NULL, group = NULL) {
   # Precomputed tables, where one holds exactly the firms asked for.
   # Several grouping columns (a size and a sector) always come from the firms
   group_key <- if (is.null(group)) "country" else if (length(group) == 1) group else "several"
-  if (yc$mode == "latest") {
-    tbl <- switch(group_key,
-      country = if (!sector_on && !size_on) data$latest,
-      firm_size = if (!sector_on) data$country_size,
-      sector = if (!size_on && !(sector_on && grepl("^custom:", f$sector[1]))) data$country_sector
-    )
-    if (!is.null(tbl)) return(by_place(by_group(tbl)))
-  }
-  panel_years <- yc$mode == "years" && is.null(group) && !sector_on && !size_on
-  if (panel_years && !is.null(data$country_panel)) {
-    tbl <- data$country_panel[data$country_panel$year %in% yc$years, , drop = FALSE]
-    return(by_place(tbl))
+  tbl_name <- view_table(f, group)
+  if (!is.null(tbl_name) && !is.null(data[[tbl_name]])) {
+    if (tbl_name == "country_panel") {
+      return(by_place(data$country_panel[data$country_panel$year %in% yc$years, , drop = FALSE]))
+    }
+    return(by_place(by_group(data[[tbl_name]])))
   }
 
   rows <- data$processed

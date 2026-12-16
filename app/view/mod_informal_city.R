@@ -2,8 +2,8 @@
 # Informal sector: the profile of one surveyed city (or a survey's cities
 # together). Five panels: the owner, the business, money, infrastructure, and
 # registration. Each share carries its 95% confidence interval; figures resting
-# on a small effective sample are pale and say so; figures with too few answers
-# are not shown.
+# on a small effective sample are pale and say so. Every figure is shown,
+# however few businesses answered.
 
 box::use(
   shiny[moduleServer, NS, reactive, req, tags, icon, div, h2, h4, p, tagList,
@@ -48,7 +48,7 @@ ui <- function(id) {
       p(class = "text-muted",
         "Informal businesses in one surveyed city, or in a survey's cities together. These are",
         "not national figures. Whiskers show 95% confidence intervals; pale bars rest on a small",
-        "effective sample; a figure answered by fewer than 30 businesses is not shown.")
+        "effective sample, and every figure is shown however few businesses answered.")
     ))),
     fluidRow(
       class = "mb-3",

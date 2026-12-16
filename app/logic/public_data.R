@@ -1,41 +1,36 @@
 # app/logic/public_data.R
-# Disclosure control for the public (aggregated) data set.
+# The public (aggregated) data set: the firm table collapsed into cells.
 #
-# Two ways a published cell set can still reveal individual firms:
+# A public host (shinyapps.io) must not carry the World Bank's firm-level file,
+# so the public copy reads cells instead: every firm in exactly one cell, by
+# economy, survey year, region, income group, sector, size and ownership. Each
+# cell holds, for every indicator, `<col>` (the survey-weighted mean over the
+# firms that answered), `<col>__n` (how many answered) and `<col>__w` (the sum
+# of their survey weights), so any coarser mean taken from the cells equals the
+# firm-level weighted mean over the same firms. No cell is pooled, dropped or
+# blanked, however few firms it holds (Jean, 15 Dec 2026: show everything), so
+# the public copy's means, counts and economies are the full survey data's.
 #
-# 1. Item-level: a cell has at least MIN_CELL firms, but a given question may
-#    have been answered by fewer. Its mean over 1-4 respondents is their own
-#    answers. suppress_small_items() blanks those values.
-#
-# 2. Differencing: a table published beside the cells, computed from ALL firms
-#    (e.g. a country-sector mean over firms whose sector was withheld from the
-#    cells), minus the cells it covers isolates the withheld firms. Every public
-#    table is therefore rebuilt from the published cells alone
-#    (public_table()), so subtracting cells from it recovers nothing new.
-#
-# Cells come from scripts/build_public_cells.R: `<col>` is the survey-weighted
-# mean over the firms that answered, `<col>__n` how many did and `<col>__w` the
-# sum of their survey weights, so any coarser mean taken from the cells equals
-# the firm-level weighted mean over the firms they publish.
+# Every published table is rebuilt from the cells (public_table()), so the
+# tables and the figures the app works out from the cells always agree. The
+# rules are the firm-level figures' own (app/logic/firm_aggregates.R): a figure
+# is blank only when no firm answered, and an indicator the World Bank
+# publishes as a median is not in the cells, as a median cannot be rebuilt from
+# means. The published tables keep the firm-level medians of their templates
+# (build_public_set()); a figure the app works out from the cells shows the
+# median as not available.
 
 box::use(
   dplyr[group_by, summarise, across, all_of, inner_join],
   stats[complete.cases],
-  app/logic/firm_aggregates[firm_weights, regional_table]
+  app/logic/firm_aggregates[firm_weights, regional_table, indicator_columns],
+  app/logic/indicator_methods[MEDIAN_COLUMNS]
 )
 
-# Columns that identify a cell (as well as `pooled`, the disclosure stage)
+# Columns that identify a cell
 #' @export
 CELL_KEYS <- c("country", "country_code", "year", "region", "income",
                "sector", "firm_size", "female_ownership")
-
-# Attributes withheld, stage by stage, from cells smaller than MIN_CELL
-WITHHOLD_STAGES <- list(
-  character(0),                                  # full detail
-  "sector",                                      # sector withheld
-  c("sector", "firm_size"),                      # + size withheld
-  c("sector", "firm_size", "female_ownership")   # + ownership withheld
-)
 
 # One string per row identifying its cell, NA keys included
 cell_key <- function(rows, keys) {
@@ -43,43 +38,16 @@ cell_key <- function(rows, keys) {
                    sep = "\r"))
 }
 
-#' Pool small cells in stages, withholding the finest attribute first
-#'
-#' Firms in a cell of fewer than `min_cell` firms have their sector blanked
-#' and are pooled again; if still too few, their size too; then their
-#' ownership. Firms still in too small a cell are dropped.
-#'
-#' @param firms Firm rows with the CELL_KEYS columns
-#' @param min_cell Smallest cell that may be published
-#' @return list(kept = firm rows with `pooled` (0 to 3, the stage), dropped)
-#' @export
-pool_firms <- function(firms, min_cell) {
-  kept <- list()
-  rest <- firms
-  for (i in seq_along(WITHHOLD_STAGES)) {
-    for (col in WITHHOLD_STAGES[[i]]) rest[[col]] <- rest[[col]][rep(NA_integer_, nrow(rest))]
-    key <- cell_key(rest, CELL_KEYS)
-    size <- as.integer(table(key)[key])
-    ok <- size >= min_cell
-    stage <- rest[ok, , drop = FALSE]
-    stage$pooled <- rep(i - 1L, nrow(stage))
-    kept[[i]] <- stage
-    rest <- rest[!ok, , drop = FALSE]
-  }
-  list(kept = do.call(rbind, kept), dropped = rest)
-}
-
 #' Collapse firm rows into cells of survey-weighted means
 #'
-#' @param firms Firm rows with the CELL_KEYS columns, `pooled` and
-#'   `sample_weight`
+#' @param firms Firm rows with the CELL_KEYS columns and `sample_weight`
 #' @param indicators Indicator columns
-#' @return One row per cell: the keys, `pooled`, `n_firms`, and for each
+#' @return One row per cell: the keys, `n_firms`, and for each
 #'   indicator `<col>` (weighted mean over the firms that answered), `<col>__n`
 #'   (how many answered) and `<col>__w` (the sum of their weights)
 #' @export
 collapse_cells <- function(firms, indicators) {
-  keys <- c(CELL_KEYS, "pooled")
+  keys <- CELL_KEYS
   key <- cell_key(firms, keys)
   groups <- unique(key)
   g <- factor(key, levels = groups)
@@ -114,32 +82,16 @@ cell_indicators <- function(cells) {
   sub("__n$", "", grep("__n$", names(cells), value = TRUE))
 }
 
-#' Blank indicator values answered by fewer than `min_cell` firms in a cell
-#'
-#' @param cells Cell table
-#' @param min_cell Smallest number of respondents a published mean may rest on
-#' @return The cell table with those means set to NA and their counts to 0
-#' @export
-suppress_small_items <- function(cells, min_cell) {
-  for (col in cell_indicators(cells)) {
-    n <- cells[[paste0(col, "__n")]]
-    small <- !is.na(n) & n > 0 & n < min_cell
-    cells[[col]][small] <- NA_real_
-    cells[[paste0(col, "__n")]][small] <- 0L
-    if (paste0(col, "__w") %in% names(cells)) cells[[paste0(col, "__w")]][small] <- 0
-  }
-  cells
-}
-
 #' Aggregate cells to a grouping, as the firm-level tables would be
 #'
 #' Means are weighted by the respondents' survey weights (`<col>__w`; by
 #' respondent counts for cells without them), so they equal the firm-level
-#' weighted mean over the firms the cells publish. Rows whose key is withheld
-#' (NA) are left out, exactly as the firm-level filters leave out firms with
-#' that value missing.
+#' weighted mean over the same firms. As at firm level, a figure is blank only
+#' when no firm over its cells answered. Rows whose key is missing (NA) are left
+#' out, exactly as the firm-level grouping leaves out firms with that value
+#' missing.
 #'
-#' @param cells Cell table (after suppress_small_items())
+#' @param cells Cell table
 #' @param keys Grouping columns
 #' @return One row per key combination: keys, sample_size and indicator means
 #' @export
@@ -149,20 +101,23 @@ aggregate_cells <- function(cells, keys) {
   sums <- cells
   for (col in inds) {
     n <- cells[[paste0(col, "__n")]]
+    n[is.na(n)] <- 0L
     w <- if (paste0(col, "__w") %in% names(cells)) cells[[paste0(col, "__w")]] else n
     w[is.na(w) | n == 0] <- 0
     sums[[paste0(col, "__w")]] <- w
+    sums[[paste0(col, "__n")]] <- n
     sums[[col]] <- ifelse(w > 0, cells[[col]] * w, 0)
   }
   out <- sums |>
     group_by(across(all_of(keys))) |>
     summarise(
       sample_size = sum(n_firms),
-      across(all_of(c(inds, paste0(inds, "__w"))), sum),
+      across(all_of(c(inds, paste0(inds, "__w"), paste0(inds, "__n"))), sum),
       .groups = "drop"
     )
   for (col in inds) {
     w <- out[[paste0(col, "__w")]]
+    n <- out[[paste0(col, "__n")]]
     out[[col]] <- ifelse(w > 0, out[[col]] / w, NA_real_)
   }
   out[, c(keys, "sample_size", inds)]
@@ -173,11 +128,11 @@ aggregate_cells <- function(cells, keys) {
 #' Keeps the template's rows (for the key combinations the cells cover) and its
 #' descriptive columns (names, coordinates, income group...), and replaces
 #' every indicator the cells carry, plus sample_size, with values aggregated
-#' from the cells. Indicators the cells do not carry are kept as they are:
-#' with no cell-level values of them there is nothing to subtract.
+#' from the cells. Indicators the cells do not carry (the medians) are kept as
+#' they are.
 #'
 #' @param template The table as built from all firms
-#' @param cells Cell table (after suppress_small_items())
+#' @param cells Cell table
 #' @param keys The template's grouping columns
 #' @return The public version of the table
 #' @export
@@ -214,7 +169,7 @@ PUBLIC_TABLES <- list(
 #' weighted, as the firm-level tables are; regions are the plain mean of their
 #' countries, as there.
 #'
-#' @param cells Cell table (after suppress_small_items())
+#' @param cells Cell table
 #' @param templates The firm-level tables (data/processed), by name
 #' @return Named list of public tables
 #' @export
@@ -225,6 +180,37 @@ build_public_tables <- function(cells, templates) {
     source <- if (spec$latest) latest_cells(cells) else cells
     out[[name]] <- public_table(templates[[name]], source, spec$keys)
   }
-  out$regional <- regional_table(out$latest, cell_indicators(cells))
+  # every indicator of the latest table: the cells' means and the kept medians
+  out$regional <- regional_table(out$latest, indicator_columns(out$latest))
   out
+}
+
+#' The public data set, built from the firm table
+#'
+#' Every firm goes into its cell (collapse_cells()), however few firms the cell
+#' holds, and every published table is rebuilt from the cells
+#' (build_public_tables()).
+#'
+#' The cells carry only the indicators published as means. A median (outage
+#' duration, outage losses, days to a water or internet connection) cannot be
+#' rebuilt from cell means, so it is not in the cells: the published tables
+#' keep their templates' firm-level medians (each economy's latest survey, each
+#' survey year, sector, size and region; the same figures the repository's
+#' data/processed tables publish), and a figure the app works out from the
+#' cells shows the median as not available.
+#'
+#' @param firms Firm rows (processed.parquet)
+#' @param templates The firm-level tables (data/processed), by name
+#' @return list(cells, tables, firms (firm rows read), in_cells (firms the
+#'   cells hold))
+#' @export
+build_public_set <- function(firms, templates) {
+  indicators <- setdiff(indicator_columns(firms), MEDIAN_COLUMNS)
+  cells <- collapse_cells(firms, indicators)
+  list(
+    cells = cells,
+    tables = build_public_tables(cells, templates),
+    firms = nrow(firms),
+    in_cells = sum(cells$n_firms)
+  )
 }

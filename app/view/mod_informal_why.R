@@ -84,8 +84,7 @@ ui <- function(id) {
           ns, "reasons", height = "460px", title = "Why Businesses Are Not Registered",
           description = paste(
             "Share of informal businesses giving each reason for not registering, survey by survey",
-            "(cities together). Darker cells mean more businesses; blank cells were not asked or had",
-            "too few answers."
+            "(cities together). Darker cells mean more businesses; blank cells were not asked."
           )
         ))
       ))

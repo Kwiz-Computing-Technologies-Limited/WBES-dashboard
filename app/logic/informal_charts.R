@@ -5,7 +5,8 @@
 # Every figure is for informal businesses in named cities. A survey's "All
 # surveyed cities" figure covers those cities together, never the country. Bars
 # carry 95% confidence intervals; a figure resting on a small effective sample
-# is drawn paler and says "low precision"; one with too few answers is not shown.
+# is drawn paler and says "low precision". Every figure is shown, however few
+# businesses answered.
 
 box::use(
   plotly[plot_ly, layout, config, add_trace],
@@ -101,9 +102,9 @@ informal_values <- function(tables, survey, city = ALL_CITIES, indicators = NULL
   e[order(ord), , drop = FALSE]
 }
 
-# Text for a figure: "45.2%", "45.2% (low precision)" or "not enough answers"
+# Text for a figure: "45.2%", "45.2% (low precision)" or "no answers"
 figure_text <- function(est, status, unit = "%") {
-  ifelse(status == "suppressed" | is.na(est), "not enough answers",
+  ifelse(is.na(est), "no answers",
          paste0(formatC(est, format = "f", digits = 1), unit,
                 ifelse(status == "low precision", " (low precision)", "")))
 }
@@ -118,9 +119,8 @@ informal_bars <- function(v, empty = "Not asked in this survey") {
   if (is.null(v) || nrow(v) == 0) return(empty_chart(empty))
   v <- v[v$stat == "pct", , drop = FALSE]
   if (nrow(v) == 0) return(empty_chart(empty))
-  hidden <- sum(is.na(v$est))
   v <- v[!is.na(v$est), , drop = FALSE]
-  if (nrow(v) == 0) return(empty_chart("Too few businesses answered to publish these figures"))
+  if (nrow(v) == 0) return(empty_chart(empty))
   shown <- rep(TRUE, nrow(v))
   v$label <- factor(v$label, levels = rev(unique(v$label)))
   v$x <- ifelse(shown, v$est, 0)
@@ -138,9 +138,7 @@ informal_bars <- function(v, empty = "Not asked in this survey") {
     hovertemplate = "%{y}<br>%{customdata}<extra></extra>"
   ) |>
     layout(
-      xaxis = list(title = if (hidden > 0) sprintf("%% of Businesses (%d more figure%s not shown: fewer than 30 answers)",
-                                                   hidden, if (hidden == 1) "" else "s")
-                         else "% of Businesses",
+      xaxis = list(title = "% of Businesses",
                    range = c(0, 100), ticksuffix = "%"),
       yaxis = list(title = "", automargin = TRUE),
       paper_bgcolor = "rgba(0,0,0,0)"

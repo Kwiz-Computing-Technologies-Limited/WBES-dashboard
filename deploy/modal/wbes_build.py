@@ -5,9 +5,11 @@ The raw World Bank files live only in the private Modal Volume "wbes-data"
 ETL there, in the same image as the dashboard (the repository Dockerfile):
 
     modal run deploy/modal/wbes_build.py --step formal
+    modal run deploy/modal/wbes_build.py --step aggregates (the committed tables, from the firm table)
     modal run deploy/modal/wbes_build.py --step informal
     modal run deploy/modal/wbes_build.py --step tests      (the test suite, next to the data)
     modal run deploy/modal/wbes_build.py --step figures    (both views' figures, firm and aggregated data)
+    modal run deploy/modal/wbes_build.py --step memory     (the public copy's peak memory)
 
 - formal: scripts/build_data.R on the Indicators Database .dta. The firm-level
   table (processed.parquet, private) stays in the Volume at
@@ -15,8 +17,13 @@ ETL there, in the same image as the dashboard (the repository Dockerfile):
   (deploy/modal/wbes_modal.py mounts the Volume). The small aggregate tables
   are written beside it for committing to the repository:
       modal volume get wbes-data build/formal/public/ data/processed/ --force
+- aggregates: scripts/build_aggregates.R on the Volume's firm table, without
+  re-reading the raw file: the committed country tables (latest, panel, sector,
+  size, region, regional) after a change in how they are computed. They come
+  back to the local data/processed/ for committing.
 - informal: scripts/build_informal.R on the Informal Sector raw database. It
-  writes only aggregate estimates (build/informal/), all of them publishable.
+  writes only aggregate estimates (build/informal/), all of them publishable;
+  they come back to the local data/processed/ for committing too.
 
 Nothing here has a web endpoint.
 """
@@ -90,6 +97,15 @@ def _tail(path: str, n: int = 60) -> str:
         return "".join(f.readlines()[-n:])
 
 
+# the public copy's memory profile, written by tests/testthat/test-public_memory_live.R
+MEMORY_REPORT = "/tmp/public-memory.txt"
+
+
+def _memory_report() -> str:
+    p = pathlib.Path(MEMORY_REPORT)
+    return p.read_text(errors="replace") if p.exists() else ""
+
+
 @app.function(volumes={MNT: VOLUME}, cpu=4, memory=32768, timeout=3 * 60 * 60)
 def formal() -> dict:
     data = pathlib.Path("/srv/app/data")
@@ -128,14 +144,43 @@ def informal() -> dict:
     rc = _run(["Rscript", "scripts/build_informal.R"], log)
     res = {"rc": rc, "log_tail": _tail(log)}
     if rc == 0:
-        res["files"] = {p.name: p.stat().st_size for p in sorted(out.iterdir()) if p.suffix == ".parquet"}
+        tables = [p for p in sorted(out.iterdir()) if p.suffix == ".parquet"]
+        res["files"] = {p.name: p.stat().st_size for p in tables}
+        res["blobs"] = {p.name: p.read_bytes() for p in tables}   # aggregate estimates only
     VOLUME.commit()
+    return res
+
+
+# The country tables the repository commits (aggregates only)
+AGGREGATE_FILES = [
+    "latest.parquet", "country_panel.parquet", "country_sector.parquet", "country_size.parquet",
+    "country_region.parquet", "regional.parquet", "build_info.rds",
+]
+
+
+@app.function(volumes={MNT: VOLUME}, cpu=4, memory=16384, timeout=60 * 60)
+def aggregates() -> dict:
+    """The committed country tables, rebuilt from the Volume's firm table
+    (scripts/build_aggregates.R), for the repository's data/processed/. Reads
+    the firm table only; returns the aggregate tables, never a firm."""
+    proc = pathlib.Path("/srv/app/data/processed")
+    src = pathlib.Path(MNT) / "build/formal/processed.parquet"
+    if not src.exists():
+        return {"rc": 1, "log_tail": "build/formal/processed.parquet is not on the Volume"}
+    subprocess.run(["cp", str(src), str(proc / "processed.parquet")], check=True)
+    log = "/tmp/aggregates.log"
+    rc = _run(["Rscript", "scripts/build_aggregates.R"], log)
+    res = {"rc": rc, "log_tail": _tail(log)}
+    if rc == 0:
+        res["blobs"] = {name: (proc / name).read_bytes() for name in AGGREGATE_FILES}
+        res["files"] = {name: len(b) for name, b in res["blobs"].items()}
     return res
 
 
 @app.function(image=test_image, volumes={MNT: VOLUME}, cpu=4, memory=16384, timeout=60 * 60)
 def tests() -> dict:
-    """The repository's test suite, with the private firm table from the Volume.
+    """The repository's test suite, with the private firm table from the Volume
+    and the public set built from it, so the live tests run in both data modes.
 
     Runs where the data is, so a laptop low on memory need not. The image holds
     the working tree it was built from (the commit being tested).
@@ -144,7 +189,13 @@ def tests() -> dict:
     src = pathlib.Path(MNT) / "build/formal/processed.parquet"
     if src.exists():
         subprocess.run(["cp", str(src), str(proc / "processed.parquet")], check=True)
+        # the public set the aggregated mode reads, built from it and kept in this
+        # container, so the live tests check both data modes
+        rc = _run(["Rscript", "scripts/build_public_cells.R"], "/tmp/cells.log")
+        if rc != 0:
+            return {"rc": rc, "log_tail": _tail("/tmp/cells.log")}
     log = "/tmp/tests.log"
+    os.environ["WBES_MEMORY_REPORT"] = MEMORY_REPORT
     rc = _run(["Rscript", "tests/testthat.R"], log)
     # every failure block (testthat starts each with a "──" or "Failure"/"Error" line), then the tail
     with open(log, errors="replace") as f:
@@ -153,7 +204,7 @@ def tests() -> dict:
     for i, ln in enumerate(lines):
         if ln.startswith(("── Failure", "── Error", "FAILURE:", "ERROR:", "Failure (", "Error (")):
             blocks.append("".join(lines[i:i + 12]))
-    return {"rc": rc, "log_tail": "\n".join(blocks) + "".join(lines[-15:])}
+    return {"rc": rc, "log_tail": "\n".join(blocks) + _memory_report() + "".join(lines[-15:])}
 
 
 @app.function(image=test_image, volumes={MNT: VOLUME}, cpu=4, memory=16384, timeout=60 * 60)
@@ -175,23 +226,48 @@ def figures() -> dict:
         return {"rc": rc, "log_tail": _tail("/tmp/cells.log")}
     log = "/tmp/figures.log"
     rc = _run(["Rscript", "scripts/view_figures_report.R"], log)
+    # the whole report (counts and averages only), without log and chart-library chatter
+    noise = ("INFO [", "WARN [", "No trace type", "No scatter mode", "  Setting the mode", "  Read more",
+             "  Based on info", "A marker object", "Adding markers", "Loading required package",
+             "Warning message", "  unable to translate", "In parse(")
     with open(log, errors="replace") as f:
-        lines = [ln for ln in f.readlines() if not ln.startswith(("INFO [", "WARN ["))]
-    keep = []
-    for i, ln in enumerate(lines):
-        if ln.startswith(("── ", "Error", "Failure")):
-            keep.append("".join(lines[i:i + 8]))   # each failure with its message
-        elif ln.startswith(("==", "data set", "filters", "defaults", "parity")) or (
-                ln[:1].isalpha() and "  " in ln[:22]):
-            keep.append(ln)
-    return {"rc": rc, "log_tail": _tail("/tmp/cells.log", 6) + "".join(keep) + "".join(lines[-10:])}
+        lines = [ln for ln in f.readlines()
+                 if not ln.startswith(noise) and not (ln.strip() and set(ln.strip()) <= set(".0123456789"))]
+    return {"rc": rc, "log_tail": _tail("/tmp/cells.log", 6) + "".join(lines)}
+
+
+@app.function(image=test_image, volumes={MNT: VOLUME}, cpu=4, memory=16384, timeout=60 * 60)
+def memory() -> dict:
+    """The public copy's peak memory (tests/testthat/test-public_memory_live.R):
+    the public set built here from the firm table, which is then removed, so the
+    app runs as shinyapps.io runs it. The test suite (the tests step) runs the
+    same check; this runs it alone."""
+    proc = pathlib.Path("/srv/app/data/processed")
+    src = pathlib.Path(MNT) / "build/formal/processed.parquet"
+    if not src.exists():
+        return {"rc": 1, "log_tail": "build/formal/processed.parquet is not on the Volume"}
+    subprocess.run(["cp", str(src), str(proc / "processed.parquet")], check=True)
+    rc = _run(["Rscript", "scripts/build_public_cells.R"], "/tmp/cells.log")
+    (proc / "processed.parquet").unlink()
+    if rc != 0:
+        return {"rc": rc, "log_tail": _tail("/tmp/cells.log")}
+    log = "/tmp/memory.log"
+    os.environ["WBES_MEMORY_REPORT"] = MEMORY_REPORT
+    rc = _run(["Rscript", "-e", "options(box.path = getwd()); testthat::test_file("
+               "'tests/testthat/test-public_memory_live.R', reporter = 'summary', stop_on_failure = TRUE)"], log)
+    return {"rc": rc, "log_tail": _tail("/tmp/cells.log", 2) + _memory_report() + _tail(log, 25)}
 
 
 @app.local_entrypoint()
 def main(step: str = "formal"):
-    fn = {"formal": formal, "informal": informal, "tests": tests, "figures": figures}[step]
+    fn = {"formal": formal, "aggregates": aggregates, "informal": informal, "tests": tests,
+          "figures": figures, "memory": memory}[step]
     res = fn.remote()
     print(f"exit code: {res['rc']}")
+    # aggregate tables for committing, written to the local data/processed/
+    for name, data in res.get("blobs", {}).items():
+        (pathlib.Path("data/processed") / name).write_bytes(data)
+        print(f"  wrote data/processed/{name}")
     for k, v in res.get("files", {}).items():
         print(f"  {k:28s} {v:>12,d} bytes")
     if "processed_bytes" in res:

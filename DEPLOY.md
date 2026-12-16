@@ -108,11 +108,25 @@ Rscript scripts/build_public_cells.R                               # once per da
 Rscript scripts/deploy_shinyapps.R kwizresearchservices wbes-dashboard
 ```
 
-The script builds the bundle in a clean staging directory from an explicit file
-list (about 3 MB), writes `.Renviron` with `WBES_DATA_MODE=aggregated`
-(shinyapps.io takes environment variables only that way), and refuses to deploy
-if `processed.parquet`, `assets.zip` or any `.dta` is present. Packages come from
-`dependencies.R`, because deployment tools do not read `box::use()`.
+The script builds the bundle with `scripts/public_bundle.R` in a clean staging
+directory from explicit lists: the app, the public set and the aggregate tables
+both data modes share (map coordinates, World Bank API data and the informal
+sector tables). Every table goes in as `.rds`, R's own format, written from its
+`.parquet` file, so the app reads it without loading arrow (whose library alone
+takes about 120 MB of the instance's 1 GB). It writes `.Renviron` with
+`WBES_DATA_MODE=aggregated` (shinyapps.io takes environment variables only that
+way) and two settings that make R collect garbage sooner (`R_GC_GROWFRAC`,
+`R_GC_GROWINCRFRAC`; about 130 MB lower peak), and refuses to deploy if
+`processed.parquet`, `assets.zip` or any `.dta` is present. Packages come from `dependencies.R`, because deployment tools do
+not read `box::use()`.
+
+`tests/testthat/test-public_memory_live.R` stages the same bundle, starts it as
+shinyapps.io does (in its own directory, with its `.Renviron`), opens it in a
+browser, sets the filters that make it work from the cells on the pages that
+use them, and fails if the R process's peak memory passes 850 MB. It runs in the
+Modal tests step (so in the PR gate) and alone with
+`modal run deploy/modal/wbes_build.py --step memory`, which prints the
+profile.
 
 ## Public (aggregated) mode
 
@@ -126,22 +140,26 @@ WBES_DATA_MODE=aggregated Rscript -e "shiny::runApp('.', port = 3849)"
 `scripts/build_public_cells.R` writes the public set to `data/public/`
 (git-ignored), and `WBES_DATA_MODE=aggregated` reads it:
 
-- `processed_cells.parquet` collapses the firm table into cells of at least 5
-  firms (smaller cells are pooled with sector, then size, then ownership
-  withheld; the rest, ~0.2% of firms, are dropped), and blanks any indicator
-  answered by fewer than 5 firms in a cell. Each cell holds the survey-weighted
-  mean of every indicator over the firms that answered, how many answered and
-  the sum of their survey weights.
+- `processed_cells.parquet` collapses the firm table into cells, one per
+  economy, survey year, region, income group, sector, size and ownership. Each
+  cell holds the survey-weighted mean of every indicator over the firms that
+  answered, how many answered and the sum of their survey weights. Every firm
+  is in a cell and every answer is kept, however few firms a cell holds:
+  nothing is pooled, dropped or blanked (Jean, 15 Dec 2026).
 - every other table (`latest`, `country_panel`, `country_sector`, ...) is
-  rebuilt from those cells, so none can be differenced against them to recover
-  a withheld firm (`app/logic/public_data.R`). Like the firm-level tables, each
-  country is at its latest survey and every figure is survey-weighted. With
-  `WBES_DATA_MODE=aggregated` the app never
-reads `processed.parquet`; it expands the cells so country, region, sector, size
-and ownership figures match the firm-level weighted ones (exactly, wherever no
-answer was withheld), and switches off the firm-level significance tests, which
-need spread the cells do not carry. The public set is
-git-ignored: bundle it from local disk, and leave `processed.parquet` out.
+  rebuilt from those cells (`app/logic/public_data.R`). Like the firm-level
+  tables, each country is at its latest survey and every figure is
+  survey-weighted. With `WBES_DATA_MODE=aggregated` the app never reads
+  `processed.parquet`; it keeps the cells as rows (one per cell, not one per
+  firm, so it starts and runs within the 1 GB of the shinyapps.io instance)
+  and weights each cell's mean by its respondents' weights, so every mean and
+  count (country, region, sector, size and ownership) equals the firm-level
+  one. It switches off the firm-level significance tests, which need spread
+  the cells do not carry. Medians cannot be worked out from the cells: they come from the
+  rebuilt tables (each economy's latest survey, each survey year, sector, size
+  and region), and other views show them as N/A with a note saying why. The
+  public set is git-ignored: bundle it from local disk, and leave
+  `processed.parquet` out.
 
 ## Deep links
 
