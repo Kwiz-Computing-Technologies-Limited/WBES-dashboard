@@ -59,6 +59,10 @@ jobs:
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
 
+      - name: Say why the review stopped
+        if: failure()
+        run: jq -r '(if type=="array" then .[-1] else . end) | .result // empty' "$RUNNER_TEMP/claude-execution-output.json" | head -c 600
+
   # Interactive: answers and fixes on an "@claude" mention in a PR comment.
   # No prompt here -- a prompt would switch comment events to agent mode and
   # ignore what the comment asked for.
