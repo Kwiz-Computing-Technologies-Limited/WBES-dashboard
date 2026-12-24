@@ -14,7 +14,7 @@ permissions:
   issues: write
   id-token: write
 
-# Every job is gated on the ANTHROPIC_API_KEY secret. Without it the jobs finish
+# Every job is gated on the CLAUDE_REVIEW_API_KEY secret. Without it the jobs finish
 # as skipped with a notice instead of failing, so adding this workflow before
 # the key exists puts no red check on anyone's pull request.
 jobs:
@@ -31,11 +31,11 @@ jobs:
       issues: write
       id-token: write
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_REVIEW_API_KEY }}
     steps:
       - name: Skip when no API key is configured
         if: env.ANTHROPIC_API_KEY == ''
-        run: echo "::notice::ANTHROPIC_API_KEY is not set for this repository, so the Claude job is skipped."
+        run: echo "::notice::CLAUDE_REVIEW_API_KEY is not set for this repository, so the Claude job is skipped."
 
       - uses: actions/checkout@v4
         if: env.ANTHROPIC_API_KEY != ''
@@ -46,7 +46,7 @@ jobs:
         if: env.ANTHROPIC_API_KEY != ''
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_api_key: ${{ secrets.CLAUDE_REVIEW_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
             REPO: ${{ github.repository }}
@@ -69,11 +69,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_REVIEW_API_KEY }}
     steps:
       - name: Skip when no API key is configured
         if: env.ANTHROPIC_API_KEY == ''
-        run: echo "::notice::ANTHROPIC_API_KEY is not set for this repository, so the Claude job is skipped."
+        run: echo "::notice::CLAUDE_REVIEW_API_KEY is not set for this repository, so the Claude job is skipped."
 
       - uses: actions/checkout@v4
         if: env.ANTHROPIC_API_KEY != ''
@@ -84,7 +84,7 @@ jobs:
         if: env.ANTHROPIC_API_KEY != ''
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_api_key: ${{ secrets.CLAUDE_REVIEW_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           trigger_phrase: "@claude"
 
@@ -97,11 +97,11 @@ jobs:
       pull-requests: write
       issues: write
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_REVIEW_API_KEY }}
     steps:
       - name: Skip when no API key is configured
         if: env.ANTHROPIC_API_KEY == ''
-        run: echo "::notice::ANTHROPIC_API_KEY is not set for this repository, so the Claude job is skipped."
+        run: echo "::notice::CLAUDE_REVIEW_API_KEY is not set for this repository, so the Claude job is skipped."
 
       - uses: actions/checkout@v4
         if: env.ANTHROPIC_API_KEY != ''
@@ -112,5 +112,5 @@ jobs:
         if: env.ANTHROPIC_API_KEY != ''
         uses: anthropics/claude-code-security-review@main
         with:
-          claude-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude-api-key: ${{ secrets.CLAUDE_REVIEW_API_KEY }}
           comment-pr: "true"
